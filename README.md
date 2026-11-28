@@ -8,8 +8,16 @@ This repository stores the user-maintained Codex skills that are installed under
 
 ## Skills
 
-- `english-practice-tracker`
+- `best-docs`
+- `best-markdown-editing`
+- `best-nodejs-code`
+- `best-postgres-practices`
+- `best-react-code`
+- `find-skills`
+- `frontend-design`
+- `generate-express-service-repo`
 - `generate-zod-schema-repo`
+- `review-note`
 - `take-notes`
 
 ## Sync Back To Codex

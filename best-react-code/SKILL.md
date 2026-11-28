@@ -1,6 +1,6 @@
 ---
 name: best-react-code
-description: Client-side React performance optimization guidelines (adapted from Vercel Engineering, trimmed to client-only React/SPA — Vite/CRA/plain React). This skill should be used when writing, reviewing, or refactoring client-side React code to ensure optimal performance patterns. Triggers on tasks involving React components, client-side data fetching, bundle optimization, or performance improvements in client-rendered apps.
+description: Client-side React performance and cross-project engineering conventions (adapted from Vercel Engineering, trimmed to client-only React/SPA — Vite/CRA/plain React). Use when writing, reviewing, or refactoring client-side React code, deciding what to share across components/pages, choosing UI ownership layers, adding dependencies, or running a final review. Triggers on React components, client-side data fetching, bundle optimization, publicization boundaries, dependencies, or self-review.
 license: MIT
 metadata:
   author: vercel (adapted)
@@ -9,7 +9,7 @@ metadata:
 
 # Client-Side React Best Practices
 
-Comprehensive performance optimization guide for client-side React applications (Vite / CRA / plain React SPA). Contains 45 rules across 5 categories, prioritized by impact to guide automated refactoring and code generation. Server-side / SSR-specific rules (RSC, Next.js API Routes, Server Actions, hydration) are intentionally excluded.
+Comprehensive performance and engineering guide for client-side React applications (Vite / CRA / plain React SPA). Contains 45 performance rules across 5 categories, plus cross-project conventions for publicization boundaries, persistence, UI ownership layers, dependencies, and self-review. Server-side / SSR-specific rules (RSC, Next.js API Routes, Server Actions, hydration) are intentionally excluded.
 
 ## When to Apply
 
@@ -119,7 +119,7 @@ For the complete guide with all rules expanded: `AGENTS.md`
 | --- | --- |
 | import 分组与空行、内联 type、命名、单文件行数上限、语句间空行、禁嵌套三元、禁数组变异 | `@liangqingda/eslint-config`（`eslint .` 直接拦） |
 | 编译期严格度 | `@liangqingda/tsconfig`（新项目用 `strictest.json`） |
-| 拆分维度、性能反模式、注释语义、什么时候 memo、review 判据 | 本节（模型判断） |
+| 拆分维度、公共化边界、持久化边界、UI 分层、依赖决策、性能反模式、注释语义、review 判据 | 本节（模型判断） |
 | 布局/弹窗/数据链路等契约、废弃目录 | 各项目自己的 `AGENTS.md` + `docs/` |
 
 写在这里的规则如果哪天能被 lint 表达出来，就把它搬进 `eslint-config`，本节只留一句指针，避免两处漂移。
@@ -148,13 +148,59 @@ For the complete guide with all rules expanded: `AGENTS.md`
   展示单元 → 一组件一目录 `组件名/index.tsx`；常量 → `constants.ts`。
 - **一个 `index.tsx` 只放一个组件**，不把多个组件堆在一个文件里；拆出的子组件直接放父组件目录
   （`Foo/Bar/index.tsx`），不要写 `Foo/components/Bar/`。
-- 判定「该上提」的信号：同一段逻辑/类型/常量出现**第二处引用**；单文件超过 300 行（lint 会报）；
-  一个文件里出现两套互不相关的状态机。
+- 单文件超过 300 行（lint 会报）或出现两套互不相关的状态机时，按本表拆开；「该不该跨页上提」
+  按下一节《公共化边界》判，不在拆分表里重复。
 - 组件目录里 `index.tsx` 与 `index.scss` **成对存在**（哪怕样式文件暂时只有注释）：样式跟着组件走，
   否则下次改样式时要先猜它属于谁。
 - 反例：把组件里的 props 类型留在 `index.tsx` 里、把纯格式化函数留在组件文件中、把 6 个类型重复写在两个服务文件里。
 - 组件内部的局部变量、别名不要与 import 进来的组件 / 函数同名（两个图标别名都叫 `Icon`、
   局部状态叫 `Header` 之类）；重名后代码读起来会分不清哪层是哪层。
+
+### 公共化边界：UI 与逻辑分开判
+
+同一件事同时有 UI 和逻辑时，先分开问，允许只提一半：
+
+- **UI**（按钮、字段、面板外壳、外观与默认交互）跨页面是否完全一致？
+- **逻辑**（数据来源、业务语义、持久化、落盘、校验、边界口径）是否也完全一致？
+
+四组答案对应四种做法：
+
+| UI | 逻辑 | 做法 | 调用方还留什么 |
+| --- | --- | --- | --- |
+| 提 | 提 | 公共组件 / 公共能力；带业务语义就落业务层 | 只给数据与事件 |
+| 提 | 留 | 公共外壳 + 插槽；壳只认 `active` / `onChange` / `children` 这类中性参数 | 选项、文案、`render` / `children`、回调 |
+| 留 | 提 | 纯函数或状态 hook；渲染归页面 | 自己决定怎么画 |
+| 留 | 留 | 页面本地 | 全部 |
+
+- **先证语义相同**：输入、输出、边界条件、持久化口径四项都一致才合并；只是长得像、语义不同的只提外观。
+- **公共件里不许出现页面语义**：代码一旦按某页的名词、字段、段落标记做判断，就是提过头了（注释里举某篇文档当例子不算）。
+- **调用方只留「给数据、给事件」**；改完把旧实现直接删掉，不留一份对照。
+- **高频中性能力先提**：体积 / 路径 / 时间 / 错误文案 / 剪贴板这类几乎每页都会用、输入输出中性的能力，不要先写一份等第二处；拿不准时第二处必须抽。
+- **配置对象也算外观资产**：同一套外观参数出现第二处就提成一份常量；复制件注释里写着「同一份口径」就是信号。
+- **props 中转字段**：同一回调 / 同一组数据在两层以上原样转发、中间层不加工，就是中转字段。先在 hook 层聚合成一个稳定回调，中间层只接自己真渲染或真回调的字段；单组件 props 接近 30 个、或同组字段一长串，先收成对象，不要继续平铺。
+- **memo 配套**：被 `memo` 的组件收到的回调和派生数组 / 对象必须是稳定引用，否则每次渲染新建会把 memo 直接击穿。
+
+**常见提错**：公共组件里出现某页的名词；只提按钮外壳、键位与 tooltip 没一起提；hook 返回 JSX / `className` / 自己包布局；页面为「统一」又复制一份样式或常量；只出现一处、且不构成某类对象的唯一形态，却先封壳。命中任一条，按上表退回对应层。
+
+自检：遍历公共组件的 props 与 `constants.ts`，逐条问「这个词来自哪一页」；再查两次以上改动的同一段 UI / 逻辑，口径不同却合并的拆回页面。
+
+### 能力上提与持久化边界
+
+- **上提判据不是只看第二处**：跨页面高频、输入输出中性、口径跨页一致的能力先上提；页面专属的文案、阈值、存储键、文档语义不上提。
+- **界面状态持久化只记用户手动切换的展示偏好**（展开 / 收起、全屏、视图形态）；由数据或操作结果推导的状态（正在加载、当前选中项、排序方向）不记——要么能重算，要么记下来会与真实数据不一致。
+- **同一组件挂在不同页面必须各记一套**：页面标识由调用方传，组件不许写死页面标识；存储键按「页面 / 能力」分命名空间，同一组件的一组偏好存成一个对象。
+- **改名与旧键**：改名后旧键是否迁移由项目决定；没有兼容要求就直接失效，不要默默保留两套别名。不要在各个组件里散落直接读写 `localStorage` 的代码，序列化、脏值与默认值收进项目统一的存储 helper。
+
+### UI 分层与唯一入口
+
+组件库优先，原生标签只在组件库没有对应能力、或只是纯语义容器时出现，并能当场说出理由。
+
+- **三层**：组件库 → 唯一入口壳（同一类对象全站只允许一种形态 / 一套交互）→ 业务组件（基于壳加业务增量）。
+- **唯一入口壳不看「出现第二处」**：看「这类对象是否只允许一种形态 / 一套交互」。一处用也可能要封；反过来，只服务一页、且不构成唯一形态的东西留在页面。
+- **壳必须真的锁东西**：尺寸档、边框、间距、默认开合、键位、加载 / 错误态、tooltip 这类外观与默认行为。说不清锁什么，就是组件库的别名，先别建。
+- **业务不许越过壳直连底层**：缺 props / 插槽 / 尺寸档，就给壳加，不在业务里另抄一套外观；同一组件的样式和配置常量不复制。
+- **同一交互只落一处**：给已有弹窗新增操作前，先问另一扇弹窗有没有同一操作、它是哪个键；有就一次上提，键位、通知和 tooltip 键位标注一起搬；业务层不各自监听 `keydown`。
+- 项目可以用统一前缀（如 `FreeXxx`）标记唯一入口；前缀的具体命名与目录留在项目规范。
 
 ### 别名与跨模块引用
 
@@ -195,8 +241,20 @@ export type Note = {
 - 错误处理不许静默：`catch(() => {})` 会让失败伪装成正常态，至少给用户可见的提示或日志。
 - 空态与错误态不许互相冒充：读失败时不能说「还没有数据」，空数组、加载中、越界下标（`index === -1`）都要有明确分支。
 - 改接口就同步四处：前端类型、fixture、测试 mock、文档；只改一边就是下一轮的 bug。
-- 收尾查残留：旧目录、旧引用字符串、已删页面、失效文档段落，一并清掉再交付。
+- 收尾查残留：旧目录、旧引用字符串、已删页面、失效文档段落一并清掉再交付；删一个能力要连入口、实现、类型、测试、依赖、文档与专属注释一起删，判据是全仓 grep 该能力名除历史提交外 0 命中。
 - 类名与用途一致：同一个类名被复用到语义不同的元素上就是命名缺陷（如 `.themeToggle` 同时用在「重启」按钮）。
+
+### 依赖决策
+
+装不装一个包，按三问：
+
+1. 已在用的依赖里有等价件吗？有就用。确实不能用，把差异写在使用处的 JSDoc 头部，不留在脑子里。
+2. 这个包的招牌能力会不会带出与项目约束冲突的第二套范式？会就不装；只要它某个通用小件，回第 1 问。
+3. 以上都过了就装，哪怕只用它一个函数 / hook。
+
+- **体积不是门槛**：按需引入在产物成立，看 ESM 产物与 `sideEffects: false`；dev 阶段 `optimizeDeps` 预打包只影响启动与缓存，不代表产物体积。
+- **宽接口包窄类型**：要库的实现、但接口要窄时，在自己的文件 import 库，再以窄类型导出；既不自造整套实现，也不把宽类型铺给调用方。
+- **装进来就要能删掉**：能力下线同一次改动里把包从 `package.json` 与 lockfile 移除；判据是全仓已经没有 import，不要留「以后也许用到」。
 
 ### 副作用收口与异步竞态
 
@@ -207,19 +265,23 @@ lint 一条都不会报，只能靠人看。三类问题都长在 `useEffect` �
   订阅式 API 要确认它确实返回了 unsubscribe，不能假设。
 - **竞态**：快速切页或连点刷新时，旧请求的响应会覆盖新状态，表现是「数据闪回上一页」。
   用 `AbortController`，或用 `cancelled` 标记在清理函数里置位，落 state 前判断。
+- **卸载 / 迟到响应**：`await` / `.then` 之后的 `setState`、通知、向父层回传，要么有取消 / 最新请求
+  校验，要么有挂载标记；`finally` 里复位 loading 也要判。订阅 / 定时器清理之外，这是第二类必查。
 - **轮询纪律**：不为「保持最新」加后台 `setInterval`。只在进入页面、页面重新可见
   （`visibilitychange`）、窗口聚焦、手动刷新时取数；仅当有任务正在执行（启动 / 部署 / 进行中）
   才短暂按固定间隔刷新，任务结束立刻停。
 
 自检方法（工具不报，自己 grep）：把所有 `addEventListener` / `onXxx` 订阅 / `setInterval` /
 `new (Resize|Intersection)Observer` 列出来，逐个确认有清理；再查 `useEffect` 里的请求是否有
-abort 或 cancelled 收口。
+abort 或 cancelled 收口，以及 `await` 后写状态 / 通知前是否有挂载或最新请求守卫。
 
 ### 架构层面：上提共享与自动化
 
 review 不只看这次改对了没有，还要看**这次改动暴露的规则 / 逻辑 / 步骤该不该离开本项目**。四个信号：
 
-- **第二次出现就上提**：同一段逻辑、同一条约定、同一套校验在第二个地方出现（两个模块、两个项目）就该上提；「以后可能用到」不算理由，一次性的抽象只是把复杂度搬了个家。
+- **第二个项目就考虑共享包**：同一段逻辑、同一条约定、同一套校验在本项目两处出现 → 先按
+  《公共化边界》上提；在第二个项目也出现 → 再考虑共享包。前提是两个以上项目会用且规则还会演进；
+  「以后可能用到」不算理由，一次性的抽象只是把复杂度搬了个家。
 - **多宿主只抽动作，不复制容器**：同一交互有页面、浮层、恢复窗等多个宿主时，删除 / 保存 / 翻篇 / 确认这些动作必须是一份共享 hook；宿主只提供数据源与落点，不得在自己的容器里重写业务分支。页面卸载、刷新或换宿主后也要能实例化同一份动作，不能靠已卸载宿主的旧闭包继续工作。
 - **机器可判的别留成人判**：每次 review 都要靠眼睛确认的条目，说明它该被写成可执行检查（lint 规则 / 校验 CLI / CI 步骤 / 生成脚本）。判据是「这条规则能不能用代码表达」——能就别只留在清单里，人判的条目越多，执行越不一致。
 - **工具只干自己领域内的事**：TS 规则 → `eslint-config` / `tsconfig`；一类文件的排版与结构 → 独立校验 CLI（零依赖、任何项目能跑）；需要模型判断的标准 → skill；项目特有的契约 → 该项目 `docs/` + `AGENTS.md`。为了「统一入口」把语言规则塞进不对口的工具，是负债不是收敛。
@@ -230,19 +292,28 @@ review 不只看这次改对了没有，还要看**这次改动暴露的规则 /
 | --- | --- |
 | 可机器判的语言 / 格式规则 | `@liangqingda/eslint-config`、`@liangqingda/tsconfig` |
 | 跨项目通用、但要遍历文件才能判的规则 | 共享校验 CLI（`liangqingda-check-scss` 这类，随 eslint-config 包分发） |
-| 需要模型判断的标准（拆分、性能、竞态、架构判据） | skill（本节） |
+| 需要模型判断的标准（拆分、公共化、性能、竞态、架构判据） | skill（本节） |
+| 文档写法、Markdown 编辑器安全 | `best-docs` / `best-markdown-editing` |
 | 单个项目的契约、目录约定、流程 | 该项目 `AGENTS.md` + `docs/` |
 
 上提前的成本核算：共享包要发版本、各项目升级、CI 都要覆盖，只有「两个以上项目会用 + 规则还会继续演进」才值得；判断类规则硬塞进 lint 会逼出一堆 `eslint-disable`，那是把规范变成噪音。
 
 发现之后的动作：**能当场改就当场改**（本项目与共享包一起改，一次说清影响面）；需要发版本或推远程的，说清影响与升级方式，别默默改完当没发生。
 
+### 两轮自检
+
+改完代码走两轮，两轮查的不是同一份清单：
+
+- **第一轮全量**：按《Review 时的判据顺序》逐项过，发现问题当场改。
+- **第二轮只看最终 diff 新引入的问题**：把 diff 当别人的代码，重跑命令；查归位、重复实现、注释与实现是否对上、该同步的文档是否漏了、原问题有没有换个形式藏起来。
+- **第二轮又动了代码，就再跑一次命令**；命令全绿 + 第二轮不再发现新问题才算收尾。回复里写清第二轮结果，没有也要写「第二轮无新增问题」。
+
 ### Review 时的判据顺序
 
 1. 功能与数据流是否正确（错误态、空态、越界、并发）。
 2. 副作用是否收口（监听 / 订阅 / 定时器清理、请求竞态、轮询纪律）。
 3. 是否有 O(n²) / 重复计算 / 无谓重渲染。
-4. 分层是否归位（类型、纯函数、常量、组件边界、超行数）。
+4. 分层与公共化边界是否归位（类型、纯函数、常量、组件边界、UI / 逻辑是否分开、公共件有无页面语义、props 是否在中转）。
 5. 样式与命名（块间空行、选择器列表、行尾空格、类名语义、与数据长度的隐式耦合）。
 6. import 分组是否符合共享 `import/order`（不要自己加例外）。
 7. 架构层面：这次暴露的规则 / 逻辑 / 步骤有没有该上提共享（package 或 skill）、该自动化的东西，工具落点对不对口。
