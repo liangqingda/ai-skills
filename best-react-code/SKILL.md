@@ -293,7 +293,7 @@ review 不只看这次改对了没有，还要看**这次改动暴露的规则 /
 | 可机器判的语言 / 格式规则 | `@liangqingda/eslint-config`、`@liangqingda/tsconfig` |
 | 跨项目通用、但要遍历文件才能判的规则 | 共享校验 CLI（`liangqingda-check-scss` 这类，随 eslint-config 包分发） |
 | 需要模型判断的标准（拆分、公共化、性能、竞态、架构判据） | skill（本节） |
-| 文档写法、Markdown 编辑器安全 | `best-docs` / `best-markdown-editing` |
+| 文档写法、Markdown 编辑器安全、UI 交互 / 层叠 / 命中区 | `best-docs` / `best-markdown-editing` / `best-ui-interactions` |
 | 单个项目的契约、目录约定、流程 | 该项目 `AGENTS.md` + `docs/` |
 
 上提前的成本核算：共享包要发版本、各项目升级、CI 都要覆盖，只有「两个以上项目会用 + 规则还会继续演进」才值得；判断类规则硬塞进 lint 会逼出一堆 `eslint-disable`，那是把规范变成噪音。

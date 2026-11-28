@@ -13,6 +13,7 @@ This repository stores the user-maintained Codex skills that are installed under
 - `best-nodejs-code`
 - `best-postgres-practices`
 - `best-react-code`
+- `best-ui-interactions`
 - `find-skills`
 - `frontend-design`
 - `generate-express-service-repo`
