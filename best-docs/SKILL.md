@@ -1,6 +1,6 @@
 ---
 name: best-docs
-description: Write and maintain project documentation that agents can execute — rules before examples, contracts tied to code, and asset lists with a declared source. Use when creating or editing AGENTS.md, docs/, README.md, or any project specification.
+description: Write and maintain project documentation that agents can execute — rules before examples, contracts tied to code, and asset lists with a declared source. Use when creating or editing AGENTS.md, docs/, README.md, or any project specification. 触发：AGENTS.md、docs、README、规范文档。
 ---
 
 # Project Documentation

@@ -1,6 +1,6 @@
 ---
 name: best-ui-interactions
-description: Review UI interaction and layout defects that static checks cannot catch — nested click targets, hover hit areas, popover open/close timing, collapse animation, stacking contexts, context provider boundaries, and cross-column table alignment. Use when building or debugging interactive UI in React/CSS.
+description: Review UI interaction and layout defects that static checks cannot catch — nested click targets, hover hit areas, popover open/close timing, collapse animation, stacking contexts, context provider boundaries, and cross-column table alignment. Use when building or debugging interactive UI in React/CSS. 触发：嵌套点击、hover 命中区、弹层开合、折叠动画、层叠上下文、Provider 边界。
 ---
 
 # UI Interactions

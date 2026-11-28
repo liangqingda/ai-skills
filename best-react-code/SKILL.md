@@ -1,6 +1,6 @@
 ---
 name: best-react-code
-description: Client-side React performance and cross-project engineering conventions (adapted from Vercel Engineering, trimmed to client-only React/SPA — Vite/CRA/plain React). Use when writing, reviewing, or refactoring client-side React code, deciding what to share across components/pages, choosing UI ownership layers, adding dependencies, or running a final review. Triggers on React components, client-side data fetching, bundle optimization, publicization boundaries, dependencies, or self-review.
+description: Client-side React performance and cross-project engineering conventions (adapted from Vercel Engineering, trimmed to client-only React/SPA — Vite/CRA/plain React). Use when writing, reviewing, or refactoring client-side React code, deciding what to share across components/pages, choosing UI ownership layers, adding dependencies, or running a final review. Triggers on React components, client-side data fetching, bundle optimization, publicization boundaries, dependencies, or self-review. 触发：React 组件、代码审查、公共化、依赖、自检。
 license: MIT
 metadata:
   author: vercel (adapted)

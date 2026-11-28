@@ -1,6 +1,6 @@
 ---
 name: best-markdown-editing
-description: Build or review Markdown editing surfaces with a safe parse-to-model round trip, document-specific editor slots, and lossless fallback for unknown syntax. Use when editing Markdown in a React app, adding block editors, or changing parse/serialize behavior.
+description: Build or review Markdown editing surfaces with a safe parse-to-model round trip, document-specific editor slots, and lossless fallback for unknown syntax. Use when editing Markdown in a React app, adding block editors, or changing parse/serialize behavior. 触发：Markdown 编辑器、块编辑、解析回写、往返一致。
 ---
 
 # Markdown Editing
