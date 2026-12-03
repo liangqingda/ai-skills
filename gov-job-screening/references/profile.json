@@ -1,0 +1,18 @@
+{
+  "name": "梁青达",
+  "birth": "1998-01-27",
+  "education_level": "本科",
+  "degree": "学士",
+  "full_time": true,
+  "majors": ["信息管理与信息系统"],
+  "major_categories": ["管理科学与工程类"],
+  "party_member": false,
+  "work_years": 8,
+  "has_continuous_social_insurance": true,
+  "certificates": [],
+  "target_region": "大连",
+  "excluded_area_keywords": ["长海", "瓦房店", "庄河", "普兰店"],
+  "exclude_township": true,
+  "accept_uncertain_major": true,
+  "notes": "排除上述区县的乡镇/街道岗位；上述区县的市直、区直单位仍可报（如庄河市大数据中心）。"
+}

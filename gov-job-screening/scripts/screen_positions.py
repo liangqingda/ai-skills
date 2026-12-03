@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+编制岗位筛选器：把辽宁人事考试网的官方岗位表（省考 / 事业单位联考）压缩包或已解压的
+表格文件，按一份"考生画像"筛出可报 / 待确认 / 不可报的岗位。
+
+用法：
+  python3 screen_positions.py --source <zip或xlsx或xls> [--source ...] \
+      --profile ../references/profile.json --year 2026 --channel 省考 \
+      --out ../out/岗位筛选.xlsx
+
+设计要点：
+  * 省考岗位表为 .xls（xlrd 读取），事业编岗位表为 .xlsx（openpyxl 读取）
+  * ZIP 内中文文件名常为 cp437 乱码，需 encode('cp437').decode('gbk') 修正
+  * 表头位置、列序在各年度不一致：按表头文字定位"专业"列，其余列用相对偏移
+  * 专业匹配只做"命中/不命中/待确认"三态，不替用户做最终判断
+"""
+import argparse, json, os, re, sys, tempfile, zipfile, io
+
+EXCLUDE_SCHOOL_TEACHER = "教师资格"
+
+
+def fix_name(name: str) -> str:
+    try:
+        fixed = name.encode("cp437").decode("gbk")
+        return fixed if fixed else name
+    except Exception:
+        return name
+
+
+def iter_members(src: str):
+    """返回 [(修正后的文件名, 可读文件对象或路径)]"""
+    if src.lower().endswith(".zip"):
+        zf = zipfile.ZipFile(src)
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            name = fix_name(info.filename)
+            if name.lower().endswith((".xls", ".xlsx")):
+                yield name, zf.read(info)
+    else:
+        yield os.path.basename(src), src
+
+
+def pick(members, keyword, suffix):
+    hits = [(n, d) for n, d in members if n.lower().endswith(suffix) and keyword in n]
+    if not hits:
+        hits = [(n, d) for n, d in members if n.lower().endswith(suffix)]
+    # 优先"职位信息表/计划信息表"
+    for n, d in hits:
+        if "信息表" in n or "计划" in n:
+            return n, d
+    return hits[0] if hits else (None, None)
+
+
+def norm(v):
+    if v is None:
+        return ""
+    if isinstance(v, float) and v == int(v):
+        return str(int(v))
+    return str(v).replace("\u00a0", " ").strip()
+
+
+def norm_hdr(v):
+    return norm(v).replace("\n", "").replace("\r", "").replace(" ", "")
+
+
+def find_col(cmap, *parts):
+    """按表头文字模糊定位列（表头各年措辞不同，如'招考单位'/'单位名称'）"""
+    for k, i in sorted(cmap.items(), key=lambda kv: kv[1]):
+        k = str(k)
+        if any(p in k for p in parts):
+            return i
+    return None
+
+
+# ---------------- 省考 ----------------
+def read_gwy(src):
+    import xlrd
+    rows = []
+    for name, data in iter_members(src):
+        if "大连" not in name:
+            continue
+        raw = data if isinstance(data, bytes) else open(data, "rb").read()
+        book = xlrd.open_workbook(file_contents=raw)
+        sh = book.sheet_by_index(0)
+        hdr, cmap = None, {}
+        for r in range(min(10, sh.nrows)):
+            vals = [norm_hdr(sh.cell_value(r, c)) for c in range(sh.ncols)]
+            if "专业" in vals and any("职位" in v for v in vals):
+                hdr = r
+                for i, v in enumerate(vals):
+                    if v:
+                        cmap.setdefault(v, i)
+                break
+        if hdr is None:
+            continue
+        col = lambda *keys: find_col(cmap, *keys)
+        c_unit = col("单位名称", "招考单位", "招录单位")
+        c_sys = col("系统")
+        c_lv = col("层级")
+        c_post = col("职位名称")
+        c_num = col("招考计划", "计划数", "招考人数", "招录人数")
+        c_major = col("专业")
+        c_edu = col("学历")
+        c_deg = col("学位")
+        c_party = col("政治面貌")
+        c_exp = col("基层")
+        c_other = col("其他条件", "其他要求")
+        for r in range(hdr + 1, sh.nrows):
+            if c_unit is None:
+                break
+            unit = norm(sh.cell_value(r, c_unit))
+            if not unit or unit == "招考单位":
+                continue
+            rows.append({
+                "渠道": "省考",
+                "单位": unit,
+                "系统": norm(sh.cell_value(r, c_sys)) if c_sys is not None else "",
+                "层级": norm(sh.cell_value(r, c_lv)) if c_lv is not None else "",
+                "岗位": norm(sh.cell_value(r, c_post)) if c_post is not None else "",
+                "人数": norm(sh.cell_value(r, c_num)) if c_num is not None else "",
+                "考试类别": "",
+                "学历": norm(sh.cell_value(r, c_edu)) if c_edu is not None else "",
+                "学位": norm(sh.cell_value(r, c_deg)) if c_deg is not None else "",
+                "专业": norm(sh.cell_value(r, c_major)) if c_major is not None else "",
+                "政治面貌": norm(sh.cell_value(r, c_party)) if c_party is not None else "",
+                "工作经历": norm(sh.cell_value(r, c_exp)) if c_exp is not None else "",
+                "其他条件": norm(sh.cell_value(r, c_other)) if c_other is not None else "",
+                "电话": "",
+            })
+    return rows
+
+
+# ---------------- 事业单位 ----------------
+def read_sydw(src):
+    import openpyxl
+    rows = []
+    for name, data in iter_members(src):
+        if "大连" not in name or not name.lower().endswith(".xlsx"):
+            continue
+        wb = openpyxl.load_workbook(io.BytesIO(data) if isinstance(data, bytes) else data, read_only=True, data_only=True)
+        for ws in wb.worksheets:
+            if "汇总" in ws.title:   # 汇总表是本表重复镜像，跳过
+                continue
+            hdr, cols = None, {}
+            head = list(ws.iter_rows(min_row=1, max_row=8, values_only=True))
+            for r, row in enumerate(head, start=1):
+                if "专业" in [norm_hdr(v) for v in row]:
+                    hdr = r
+                    break
+            if hdr is None:
+                continue
+            # 表头为两行合并单元格：上行为"招聘条件"等大类，下行为"学历/学位/专业"等子项
+            for row in head[max(0, hdr - 2):hdr]:
+                for i, v in enumerate(row):
+                    v = norm_hdr(v)
+                    if v:
+                        cols[v] = i
+            c_unit = find_col(cols, "招聘单位")
+            c_post = find_col(cols, "岗位名称")
+            c_num = find_col(cols, "招聘人数", "人数")
+            c_cat = find_col(cols, "考试类别")
+            c_lv = find_col(cols, "部门层级", "系统类别", "层级")
+            c_major = find_col(cols, "专业")
+            c_edu = find_col(cols, "学历")
+            c_deg = find_col(cols, "学位")
+            c_exp = find_col(cols, "工作经历")
+            c_other = find_col(cols, "其他条件")
+            c_tel = find_col(cols, "联系", "电话")
+            if c_unit is None or c_major is None:
+                continue
+            for row in ws.iter_rows(min_row=hdr + 1, values_only=True):
+                unit = norm(row[c_unit]) if c_unit < len(row) else ""
+                if not unit or "招聘单位" in unit:
+                    continue
+                g = lambda i: norm(row[i]) if isinstance(i, int) and 0 <= i < len(row) else ""
+                rows.append({
+                    "渠道": "事业单位",
+                    "单位": unit,
+                    "系统": g(c_lv),
+                    "层级": "",
+                    "岗位": g(c_post),
+                    "人数": g(c_num),
+                    "考试类别": g(c_cat),
+                    "学历": g(c_edu),
+                    "学位": g(c_deg),
+                    "专业": g(c_major),
+                    "政治面貌": "",
+                    "工作经历": g(c_exp),
+                    "其他条件": g(c_other),
+                    "电话": g(c_tel),
+                })
+        wb.close()
+    return rows
+
+
+# ---------------- 判定 ----------------
+def judge(rec, p, year):
+    reasons, unsure, good = [], [], []
+    other = rec["其他条件"] + " " + rec.get("政治面貌", "")
+    major_txt = rec["专业"]
+    age = int(year) - int(p["birth"][:4])
+
+    # 应届 / 定向
+    if re.search(r"应届|非在职|未落实工作", other) and "不限应届" not in other:
+        reasons.append("限应届")
+    if re.search(r"服务基层项目|三支一扶|大学生村官|退役|服务期满|定向|村官", other):
+        reasons.append("定向岗（限项目人员/退役士兵）")
+    # 户籍
+    if "户籍" in other:
+        if any(k in other for k in p["excluded_area_keywords"]):
+            reasons.append("限指定区县户籍")
+        else:
+            unsure.append("限户籍，需核对是否为限大连户籍")
+    # 党员
+    if not p["party_member"] and re.search(r"中共党员|党员", other):
+        reasons.append("要求党员")
+    # 学历 / 学位
+    edu, deg = rec["学历"], rec["学位"]
+    if re.search(r"研究生|硕士", edu) and "本科" not in edu:
+        reasons.append("学历要求研究生")
+    if re.search(r"博士", edu):
+        reasons.append("学历要求博士")
+    if re.search(r"硕士|研究生", deg) and "学士" not in deg:
+        reasons.append("学位要求硕士及以上")
+    # 年龄
+    for m in re.finditer(r"(\d{2})\s*周岁", other + " " + major_txt):
+        limit = int(m.group(1))
+        if limit <= 45 and age > limit:
+            reasons.append(f"年龄限{limit}周岁")
+            break
+    # 工作经历
+    for m in re.finditer(r"(\d+)\s*年(?:及)?以上", rec["工作经历"] + " " + other):
+        need = int(m.group(1))
+        if need > p["work_years"]:
+            reasons.append(f"要求{need}年工作经历")
+            break
+    # 资格证书
+    if EXCLUDE_SCHOOL_TEACHER in other:
+        reasons.append("要求教师资格证")
+    # 地域
+    loc = rec["单位"] + " " + rec["层级"]
+    if "长海" in loc:
+        reasons.append("长海县（海岛县，已排除）")
+    elif any(k in loc for k in p["excluded_area_keywords"]) and p.get("exclude_township"):
+        if re.search(r"乡|镇|街道", loc):
+            reasons.append("郊县乡镇街道（已排除）")
+        else:
+            good.append("郊县城区单位")
+    # 资格证书 / 性别 / 体检等附加条件
+    if re.search(r"资格证|执业|职称|证书", other):
+        unsure.append("其他条件要求资格证书，需自查")
+    if "限女性" in other:
+        reasons.append("限女性")
+    # 专业
+    mt = major_txt.strip()
+    if mt in ("", "不限", "无限制", "专业不限") or re.match(r"^(本科[:：])?(不限|无限制|专业不限)", mt):
+        good.append("专业不限")
+    else:
+        # 只比较本科段：岗位常写"本科：A、B；研究生：不限"，研究生段不能当成本科可不限
+        seg = re.split(r"研究生|硕士", mt)[0] if re.search(r"本科|研究生|硕士", mt) else mt
+        seg = re.sub(r"^本科[:：]?", "", seg)
+        cands = p["majors"] + p["major_categories"]
+        if any(c and c in seg for c in cands):
+            good.append("专业命中")
+        elif re.search(r"计算机", seg) and p.get("accept_uncertain_major"):
+            unsure.append("计算机类岗，需电话确认专业归类")
+        elif re.search(r"管理科学与工程|信息管理", seg):
+            unsure.append("相关专业类别，需电话确认")
+        else:
+            reasons.append("专业不符")
+
+    if reasons:
+        return "不可报", "；".join(reasons)
+    if unsure:
+        return "待确认", "；".join(unsure)
+    return "可报", "；".join(good) or "条件全部满足"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--source", action="append", required=True)
+    ap.add_argument("--profile", required=True)
+    ap.add_argument("--year", required=True)
+    ap.add_argument("--channel", required=True)
+    ap.add_argument("--region", default="大连")
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    p = json.load(open(a.profile, encoding="utf-8"))
+
+    recs = []
+    for src in a.source:
+        recs += read_gwy(src) if a.channel == "省考" else read_sydw(src)
+    recs = [r for r in recs if r["单位"]]
+
+    out = []
+    for r in recs:
+        v, why = judge(r, p, a.year)
+        r = dict(r, 年度=a.year, 判定=v, 说明=why)
+        out.append(r)
+
+    print(f"{a.channel} {a.year}：解析 {len(out)} 条；"
+          f"可报 {sum(1 for x in out if x['判定']=='可报')}；"
+          f"待确认 {sum(1 for x in out if x['判定']=='待确认')}")
+
+    try:
+        import openpyxl
+        from openpyxl.styles import Font, Alignment, PatternFill
+    except ImportError:
+        sys.exit("需要 openpyxl：python3 -m pip install openpyxl")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "筛选结果"
+    heads = ["年度", "渠道", "判定", "单位", "层级", "岗位", "人数", "考试类别",
+             "学历", "学位", "专业要求", "工作经历", "其他条件", "说明", "联系电话"]
+    ws.append(heads)
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="4F6BED")
+        c.alignment = Alignment(horizontal="center", vertical="center")
+    order = {"可报": 0, "待确认": 1, "不可报": 2}
+    for x in sorted(out, key=lambda r: (order[r["判定"]], r["单位"])):
+        ws.append([x["年度"], x["渠道"], x["判定"], x["单位"], x["层级"], x["岗位"], x["人数"],
+                   x["考试类别"], x["学历"], x["学位"], x["专业"], x["工作经历"],
+                   x["其他条件"], x["说明"], x["电话"]])
+        fill = {"可报": "E8F5E9", "待确认": "FFF8E1", "不可报": "FFEBEE"}[x["判定"]]
+        ws.cell(row=ws.max_row, column=3).fill = PatternFill("solid", fgColor=fill)
+    widths = [8, 10, 9, 34, 8, 24, 6, 8, 14, 10, 46, 18, 40, 30, 15]
+    for i, w in enumerate(widths, start=1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
+    ws.freeze_panes = "A2"
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    wb.save(a.out)
+    print("已输出：", a.out)
+
+
+if __name__ == "__main__":
+    main()
