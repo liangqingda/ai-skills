@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+人员画像登记：管理“谁在被筛选”。
+
+  * 默认查本人：references/profile.json
+  * 别人：references/profiles/pN.json，由 references/profiles/index.json 索引
+  * 名字解析：--path 张三 → 打印该人的 profile 路径（给 screen_positions.py --profile 用）
+  * 登记：--save --name 张三 --answers-json '{...}' 或 --answers ./a.json
+  * 询问：--template 输出需要问的字段清单与说明
+
+用法：
+  python3 scripts/profile_register.py --list
+  python3 scripts/profile_register.py --template
+  python3 scripts/profile_register.py --path 张三
+  python3 scripts/profile_register.py --save --name 张三 --relation 同事 --answers ./a.json
+"""
+import argparse, datetime, json, os, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REF = os.path.join(ROOT, "references")
+DEFAULT_PROFILE = os.path.join(REF, "profile.json")
+PEOPLE_DIR = os.path.join(REF, "profiles")
+INDEX = os.path.join(PEOPLE_DIR, "index.json")
+
+# 登记时逐项问用户的问题；required=False 的可以跳过，脚本补默认值
+QUESTIONS = [
+    ("birth", "出生年月日（YYYY-MM-DD，精确到日）", True, "决定“30/35 周岁以下”能不能报，按报名期算实岁"),
+    ("education_level", "最高学历（如 本科 / 硕士研究生）", True, "岗位写“本科及以上”时可报"),
+    ("degree", "学位（如 学士 / 硕士 / 无）", True, "岗位写“学士及以上”时可报"),
+    ("full_time", "是否全日制（true/false）", True, "部分岗位限全日制"),
+    ("majors", "毕业证上的专业全称（可多个，数组）", True, "专业精确命中；请照毕业证原文填"),
+    ("major_categories", "该专业所属类别（如 管理科学与工程类，数组，可空）", False, "岗位写“XX类”时命中"),
+    ("party_member", "是否中共党员（含预备，true/false）", True, "排除要求党员的岗位"),
+    ("work_years", "可认定的工作年限（整数）", True, "排除“2 年以上经历”类硬门槛"),
+    ("household", "户籍所在地（如 大连 / 沈阳）", True, "“限本地户籍”可直接判可报"),
+    ("target_region", "目标城市（默认 大连）", True, "只读该市岗位表"),
+    ("excluded_area_keywords", "不接受的区县（数组，可空）", False, "排除这些区县的乡镇/街道"),
+    ("exclude_township", "是否排除郊县乡镇街道（默认 true）", False, "乡镇岗服务期长、通勤远"),
+    ("certificates", "已有证书（数组，可空）", False, "资格证类岗位判断"),
+    ("accept_uncertain_major", "是否保留“待确认”的相邻专业岗（默认 true）", False, "计算机类等相邻专业岗是否列出"),
+]
+
+DEFAULTS = {
+    "major_categories": [],
+    "excluded_area_keywords": [],
+    "exclude_township": True,
+    "certificates": [],
+    "accept_uncertain_major": True,
+    "has_continuous_social_insurance": True,
+}
+
+
+def rel(p):
+    return os.path.relpath(p, ROOT)
+
+
+def load_json(path, fallback=None):
+    if not os.path.exists(path):
+        return fallback
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def load_index():
+    idx = load_json(INDEX)
+    if not idx:
+        idx = {"default": {"name": load_json(DEFAULT_PROFILE, {}).get("name", "本人"),
+                           "file": rel(DEFAULT_PROFILE)},
+               "people": []}
+        if os.path.exists(DEFAULT_PROFILE):
+            me = load_json(DEFAULT_PROFILE, {})
+            idx["people"] = [{
+                "name": me.get("name", "本人"),
+                "aliases": ["我", "本人", "自己"],
+                "file": rel(DEFAULT_PROFILE),
+                "relation": "本人",
+                "updated": datetime.date.today().isoformat(),
+            }]
+    return idx
+
+
+def save_index(idx):
+    os.makedirs(PEOPLE_DIR, exist_ok=True)
+    with open(INDEX, "w", encoding="utf-8") as f:
+        json.dump(idx, f, ensure_ascii=False, indent=2)
+
+
+def find_person(idx, name):
+    name = (name or "").strip()
+    if not name or name in ("我", "本人", "自己", "默认"):
+        return idx.get("default", {}), True
+    for p in idx.get("people", []):
+        if name == p.get("name") or name in (p.get("aliases") or []):
+            return p, False
+    return None, False
+
+
+def next_file(idx):
+    used = {p.get("file") for p in idx.get("people", [])}
+    n = 2
+    while rel(os.path.join(PEOPLE_DIR, f"p{n}.json")) in used:
+        n += 1
+    return rel(os.path.join(PEOPLE_DIR, f"p{n}.json"))
+
+
+def validate(name, answers, force=False):
+    """校验必填项；返回 (规范化后的 profile, 缺失字段列表, 错误列表)"""
+    missing = [k for k, _, req, _ in QUESTIONS if req and not answers.get(k) and answers.get(k) is not False]
+    errors = []
+    if not name:
+        errors.append("缺少 --name")
+    if answers.get("birth"):
+        try:
+            datetime.date.fromisoformat(str(answers["birth"]))
+        except ValueError:
+            errors.append(f"birth 格式应为 YYYY-MM-DD：{answers['birth']}")
+    if answers.get("majors") and not isinstance(answers["majors"], list):
+        errors.append("majors 应为数组，如 [\"信息管理与信息系统\"]")
+    if answers.get("work_years") is not None:
+        try:
+            answers["work_years"] = int(answers["work_years"])
+        except (TypeError, ValueError):
+            errors.append(f"work_years 应为整数：{answers.get('work_years')}")
+    prof = dict(DEFAULTS)
+    prof.update({k: v for k, v in answers.items() if v is not None})
+    prof["name"] = name
+    prof["updated"] = datetime.date.today().isoformat()
+    return prof, missing, errors
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--list", action="store_true", help="列出已登记的人")
+    ap.add_argument("--template", action="store_true", help="输出需要询问的字段清单")
+    ap.add_argument("--path", help="解析某人 → 打印其 profile 文件路径")
+    ap.add_argument("--show", help="打印某人的完整画像")
+    ap.add_argument("--save", action="store_true", help="登记 / 更新一个人的画像")
+    ap.add_argument("--name", help="姓名（登记时必填）")
+    ap.add_argument("--alias", default="", help="别名，逗号分隔")
+    ap.add_argument("--relation", default="", help="与本人的关系，如 同事 / 家人")
+    ap.add_argument("--answers", help="答案 JSON 文件")
+    ap.add_argument("--answers-json", help="答案 JSON 字符串")
+    ap.add_argument("--force", action="store_true", help="已登记的人覆盖更新")
+    a = ap.parse_args()
+
+    idx = load_index()
+
+    if a.template:
+        print(json.dumps({"questions": [
+            {"field": k, "question": q, "required": req, "why": why} for k, q, req, why in QUESTIONS
+        ]}, ensure_ascii=False, indent=2))
+        return
+
+    if a.list:
+        print(json.dumps(idx, ensure_ascii=False, indent=2))
+        return
+
+    if a.path:
+        p, is_default = find_person(idx, a.path)
+        if not p:
+            sys.exit(f"未登记：{a.path}（先 --save 登记，或确认名字）")
+        print(os.path.join(ROOT, p["file"]))
+        return
+
+    if a.show:
+        p, _ = find_person(idx, a.show)
+        if not p:
+            sys.exit(f"未登记：{a.show}")
+        print(json.dumps(load_json(os.path.join(ROOT, p["file"])), ensure_ascii=False, indent=2))
+        return
+
+    if not a.save:
+        ap.print_help()
+        return
+
+    answers = {}
+    if a.answers:
+        answers = load_json(a.answers, {})
+    elif a.answers_json:
+        answers = json.loads(a.answers_json)
+
+    prof, missing, errors = validate(a.name, answers, a.force)
+    if missing or errors:
+        print(json.dumps({"ok": False, "missing": missing, "errors": errors,
+                          "hint": "补齐后用 --answers-json 或 --answers 重新 --save"},
+                         ensure_ascii=False, indent=2))
+        sys.exit(1)
+
+    existing, is_default = find_person(idx, a.name)
+    if existing and not is_default and not a.force:
+        print(json.dumps({"ok": False, "exists": True, "file": existing["file"],
+                          "hint": "该人已登记，改画像请加 --force，或直接编辑其文件"},
+                         ensure_ascii=False, indent=2))
+        sys.exit(1)
+
+    if existing:
+        file_rel = existing["file"]
+        existing.update({
+            "name": a.name,
+            "aliases": sorted(set((existing.get("aliases") or []) +
+                                  [x.strip() for x in a.alias.split(",") if x.strip()])),
+            "relation": a.relation or existing.get("relation", ""),
+            "updated": prof["updated"],
+        })
+        if is_default:
+            idx["default"]["name"] = a.name
+    else:
+        file_rel = next_file(idx)
+        idx.setdefault("people", []).append({
+            "name": a.name,
+            "aliases": [x.strip() for x in a.alias.split(",") if x.strip()],
+            "file": file_rel,
+            "relation": a.relation,
+            "updated": prof["updated"],
+        })
+
+    path = os.path.join(ROOT, file_rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(prof, f, ensure_ascii=False, indent=2)
+    save_index(idx)
+    print(json.dumps({"ok": True, "name": a.name, "file": file_rel,
+                      "updated": prof["updated"]}, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except BrokenPipeError:
+        sys.stdout.close()

@@ -1,0 +1,19 @@
+{
+  "default": {
+    "name": "梁青达",
+    "file": "references/profile.json"
+  },
+  "people": [
+    {
+      "name": "梁青达",
+      "aliases": [
+        "我",
+        "本人",
+        "自己"
+      ],
+      "file": "references/profile.json",
+      "relation": "本人",
+      "updated": "2026-12-03"
+    }
+  ]
+}

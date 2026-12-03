@@ -313,17 +313,35 @@ def judge(rec, p, year, as_of=None):
     return "可报", "；".join(good) or "条件全部满足"
 
 
+def resolve_profile(spec: str) -> str:
+    """--profile 既接受文件路径，也接受人名：人名按 references/profiles/index.json 解析"""
+    if os.path.exists(spec):
+        return spec
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    idx_path = os.path.join(root, "references", "profiles", "index.json")
+    if os.path.exists(idx_path):
+        idx = json.load(open(idx_path, encoding="utf-8"))
+        for p in idx.get("people", []):
+            if spec == p.get("name") or spec in (p.get("aliases") or []):
+                return os.path.join(root, p["file"])
+        d = idx.get("default", {})
+        if spec in ("我", "本人", "自己", "默认"):
+            return os.path.join(root, d.get("file", "references/profile.json"))
+    sys.exit(f"找不到画像：{spec}（既不是文件路径，也不是已登记的人名；"
+             f"登记用 scripts/profile_register.py --save --name <姓名>")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", action="append", required=True)
-    ap.add_argument("--profile", required=True)
+    ap.add_argument("--profile", required=True, help="画像文件路径，或已登记的人名（如 张三）")
     ap.add_argument("--year", required=True)
     ap.add_argument("--channel", required=True)
     ap.add_argument("--region", default="大连")
     ap.add_argument("--as-of", default=None, help="年龄计算基准日，默认 YYYY-02-01")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
-    p = json.load(open(a.profile, encoding="utf-8"))
+    p = json.load(open(resolve_profile(a.profile), encoding="utf-8"))
 
     recs = []
     for src in a.source:

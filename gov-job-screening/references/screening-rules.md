@@ -1,5 +1,13 @@
 # 判定规则与专业口径
 
+## 〇、多个画像怎么放
+
+- 本人：`references/profile.json`（默认）。
+- 其他人：`references/profiles/pN.json`，N 由 `scripts/profile_register.py` 自动分配；`references/profiles/index.json` 记录姓名、别名、关系、文件、更新时间。
+- 解析：脚本 `--profile` 支持人名，经 `index.json` 找到文件；没登记就报错，不会静默回落到本人画像。
+- 登记：`--template` 出问题清单 → 问用户 → `--save --name <姓名> --answers-json '{...}'`；重复登记默认拦，改画像要 `--force`。
+- 一人一份产物表，文件名带姓名，避免互相覆盖。
+
 ## 一、profile.json 字段
 
 | 字段 | 含义 | 影响 |
