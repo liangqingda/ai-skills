@@ -56,6 +56,8 @@ python3 scripts/build_report.py --inputs "$OUT"/gwy2025.xlsx "$OUT"/sydw2025.xls
 
 - **落点固定**：产物导入飞书云空间中与 Skill 同名的文件夹 `gov-job-screening`（根目录下）。文件夹不存在就先 `lark-cli drive +create-folder --name "gov-job-screening"`，再用 `lark-cli drive files list --params '{"folder_token":""}'` 现查 folder_token；不要写死 token，也不要把表散落在根目录。
 - 表格用 `sheet` 技能 `+workbook-import --folder-token <该文件夹>` 导入后交付；本地 xlsx 只作中间产物。正文给摘要（几场考试、可报几条、最值得报的 2–3 个、下一步动作），不贴裸链接。
+- **必须带报名入口，不能只给岗位**：产物固定 4 张子表——`可报岗位`、`待确认岗位`、`报名入口与时间`、`筛选口径与汇总`；前两张每行末尾有「报名入口」列（平台 + 入口页 URL），`报名入口与时间` 给每个「年度 × 渠道」的报名平台、入口页、公告页、报名时间、笔试时间、备注。报名时间与公告链接从当年公告现取，`examid` 类参数不写死（见 `references/ln-timeline.md` 第六节）。
+- 交付话术里点明「报名窗口只有 5–7 天、初审 24 小时」，把“什么时候报”讲清楚，而不只是“能报哪些”。
 - 跨年对比给“量级 + 岗位类型”，不承诺具体单位明年还在：同一科室岗位常一年有一年无。
 - 结尾给时间锚点：下次公告大概何时、何时该重跑本 Skill。
 

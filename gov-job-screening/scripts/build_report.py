@@ -15,9 +15,38 @@ from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.utils import get_column_letter
 
 HEAD = ["年度", "渠道", "判定", "单位", "层级", "岗位", "人数", "考试类别",
-        "学历", "学位", "专业要求", "工作经历", "其他条件", "说明", "联系电话"]
-WIDTH = [7, 10, 8, 40, 8, 26, 6, 14, 14, 10, 48, 16, 40, 34, 16]
+        "学历", "学位", "专业要求", "工作经历", "其他条件", "说明", "联系电话", "报名入口"]
+WIDTH = [7, 10, 8, 40, 8, 26, 6, 14, 14, 10, 48, 16, 40, 34, 16, 46]
 THIN = Side(style="thin", color="D9D9D9")
+
+# 报名入口以公告为准：平台与栏目地址稳定，具体报名系统 examid 每年变，故只给入口页
+DEFAULT_ENTRY = {
+    "平台": "辽宁人事考试网·网上报名",
+    "入口": "https://www.lnrsks.com/html/wangshangbaoming/",
+    "公告": "https://www.lnrsks.com/",
+    "报名": "见当年公告",
+    "笔试": "见当年公告",
+    "备注": "报名系统链接（examid）每年不同，以当年公告给出的入口为准",
+}
+CHANNEL_META = {
+    ("2025", "省考"): dict(DEFAULT_ENTRY, **{
+        "公告": "https://lnrsks.com/html/kaoshidongtai/gwy_zhaokaogonggao/5984.html"}),
+    ("2025", "事业单位"): dict(DEFAULT_ENTRY, **{
+        "公告": "https://www.lnrsks.com/html/sydw_zhaopinggao/6070.html"}),
+    ("2026", "省考"): dict(DEFAULT_ENTRY, **{
+        "公告": "https://www.lnrsks.com/html/gwy_zhaokaogonggao/6991.html",
+        "报名": "2026-01-30 至 2026-02-03",
+        "笔试": "2026-03-14 至 2026-03-15"}),
+    ("2026", "事业单位"): dict(DEFAULT_ENTRY, **{
+        "公告": "https://www.lnrsks.com/html/sydw_zhaopingonggao/7048.html",
+        "报名": "2026-02-06 09:00 至 2026-02-12 12:00",
+        "笔试": "2026-03-28（A类）/ 2026-03-29（其他类）"}),
+}
+
+
+def entry_of(row):
+    m = CHANNEL_META.get((str(row.get("年度")), row.get("渠道")), DEFAULT_ENTRY)
+    return f"{m['平台']}｜{m['入口']}"
 
 
 def load(paths):
@@ -66,9 +95,28 @@ def main():
         sel.sort(key=lambda r: (str(r.get("年度")), r.get("渠道", ""), r.get("单位", "")))
         ws.append(HEAD)
         for r in sel:
-            ws.append([r.get(h, "") for h in HEAD])
+            ws.append([entry_of(r) if h == "报名入口" else r.get(h, "") for h in HEAD])
         style(ws)
         counts[verdict] = len(sel)
+
+    # 报名入口与时间（按 年度 × 渠道）
+    ws = wb.create_sheet("报名入口与时间")
+    ws.append(["年度", "渠道", "报名平台", "报名入口", "公告页", "报名时间", "笔试时间", "备注"])
+    seen = sorted({(str(r.get("年度")), r.get("渠道", "")) for r in rows})
+    for k in seen:
+        m = CHANNEL_META.get(k, DEFAULT_ENTRY)
+        ws.append([k[0], k[1], m["平台"], m["入口"], m["公告"], m["报名"], m["笔试"], m["备注"]])
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="3B5BDB")
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    for i, w in enumerate([8, 10, 26, 52, 52, 34, 34, 46], start=1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+    for row in ws.iter_rows(min_row=2):
+        for c in row:
+            c.alignment = Alignment(vertical="top", wrap_text=True)
+            c.border = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
+    ws.freeze_panes = "A2"
 
     # 汇总
     ws = wb.create_sheet("筛选口径与汇总")
