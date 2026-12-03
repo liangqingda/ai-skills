@@ -97,7 +97,9 @@ def position_type(unit: str, post: str) -> str:
 def build_type_sheet(wb, rows):
     """跨年对比：按“岗位类型 × 渠道”统计各年度条数，回答“哪类岗位每年都出”"""
     years = sorted({str(r.get("年度")) for r in rows})
-    ws = wb.create_sheet("跨年对比")
+    # 单年度不能叫"跨年对比"，也没法判断"每年都招"；标题与提示都要跟着年数变
+    multi_year = len(years) > 1
+    ws = wb.create_sheet("跨年对比" if multi_year else "岗位类型分布")
     head = ["岗位类型", "渠道"] + years + ["合计", "出现年度", "代表岗位（最多2条）", "提示"]
     ws.append(head)
 
@@ -118,7 +120,9 @@ def build_type_sheet(wb, rows):
         total = sum(counts)
         hit_years = [y for y in years if a["years"].get(y)]
         span = len(hit_years)
-        if span > 1:
+        if not multi_year:
+            hint = "单年度数据：条数多说明该类岗今年集中放量，不代表明年还在" if total >= 3 else "单年度偶发，别押注"
+        elif span > 1:
             hint = "每年都招，重点准备这一类"
         elif span == 1 and total >= 3:
             hint = "只出现过一年但同类型岗位多，按类型准备"

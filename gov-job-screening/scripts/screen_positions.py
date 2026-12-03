@@ -20,7 +20,15 @@ import argparse, datetime, json, os, re, sys, tempfile, zipfile, io
 # ---- 判定关键词集中在此，人工维护只改这里 ----
 KW_SCHOOL_TEACHER = ("教师资格",)                       # 教师岗硬门槛
 RE_YINGJIE = re.compile(r"应届|非在职|未落实工作")
-RE_DINGXIANG = re.compile(r"服务基层项目|三支一扶|大学生村官|退役|服务期满|定向|村官")
+# 定向岗：公告措辞不用"退役"二字，而是"应征入伍/义务兵役/退出现役"，必须覆盖后几种写法
+RE_DINGXIANG = re.compile(
+    r"服务基层项目|三支一扶|大学生村官|退役|服务期满|定向|村官"
+    r"|应征入伍|义务兵役|退出现役|服役期满|大学生士兵|退役士兵")
+# 硬门槛证书/资历：画像是"证书为零"的普通考生，命中即视为不可报（不是待确认）
+RE_HARD_CERT = re.compile(
+    r"残疾人证|残疾等级|一级运动员|二级运动员|运动健将|海船船员|渔业船员"
+    r"|法律职业资格|执业医师|执业助理医师|注册会计师|注册建筑师|注册测绘师"
+    r"|计算机技术与软件专业技术资格|软考|执教|教练员资格")
 RE_AGE = re.compile(r"(\d{2})\s*周岁")
 RE_EXP = re.compile(r"(\d+)\s*年(?:及)?以上")
 RE_CERT = re.compile(r"资格证|执业|职称|证书")
@@ -274,8 +282,11 @@ def judge(rec, p, year, as_of=None):
             reasons.append("郊县乡镇街道（已排除）")
         else:
             good.append("郊县城区单位")
-    # 证书 / 性别 / 备注里的隐藏门槛
-    if RE_CERT.search(other):
+    # 硬证书 / 性别 / 备注里的隐藏门槛
+    hit_cert = RE_HARD_CERT.search(other)
+    if hit_cert:
+        reasons.append(f"要求{hit_cert.group(0)}（画像无此资质）")
+    elif RE_CERT.search(other):
         unsure.append("其他条件要求资格证书，需自查")
     if "限女性" in other:
         reasons.append("限女性")
