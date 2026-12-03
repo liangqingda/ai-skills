@@ -54,7 +54,8 @@ python3 scripts/build_report.py --inputs "$OUT"/gwy2025.xlsx "$OUT"/sydw2025.xls
 
 ## 五、交付
 
-- 表格用 `sheet` 技能导入飞书表格后交付，本地 xlsx 只作中间产物；正文给摘要（几场考试、可报几条、最值得报的 2–3 个、下一步动作），不贴裸链接。
+- **落点固定**：产物导入飞书云空间中与 Skill 同名的文件夹 `gov-job-screening`（根目录下）。文件夹不存在就先 `lark-cli drive +create-folder --name "gov-job-screening"`，再用 `lark-cli drive files list --params '{"folder_token":""}'` 现查 folder_token；不要写死 token，也不要把表散落在根目录。
+- 表格用 `sheet` 技能 `+workbook-import --folder-token <该文件夹>` 导入后交付；本地 xlsx 只作中间产物。正文给摘要（几场考试、可报几条、最值得报的 2–3 个、下一步动作），不贴裸链接。
 - 跨年对比给“量级 + 岗位类型”，不承诺具体单位明年还在：同一科室岗位常一年有一年无。
 - 结尾给时间锚点：下次公告大概何时、何时该重跑本 Skill。
 
