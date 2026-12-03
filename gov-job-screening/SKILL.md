@@ -22,12 +22,15 @@ description: 按考生画像筛选辽宁省公务员考试（省考）、参照�
 ## 三、筛选
 
 ```bash
+# 中间文件放临时目录，不要写进仓库（仓库只存 Skill 源码）
+OUT="${TMPDIR:-/tmp}/gk-out"; mkdir -p "$OUT"
+
 python3 scripts/screen_positions.py --source <省考.zip> --profile references/profile.json \
-    --year 2026 --channel 省考 --out ../out/gwy2026.xlsx
+    --year 2026 --channel 省考 --out "$OUT/gwy2026.xlsx"
 python3 scripts/screen_positions.py --source <事业编.zip> --profile references/profile.json \
-    --year 2026 --channel 事业单位 --out ../out/sydw2026.xlsx
-python3 scripts/build_report.py --inputs ../out/gwy2025.xlsx ../out/sydw2025.xlsx \
-    ../out/gwy2026.xlsx ../out/sydw2026.xlsx --out ../out/可报岗位清单.xlsx
+    --year 2026 --channel 事业单位 --out "$OUT/sydw2026.xlsx"
+python3 scripts/build_report.py --inputs "$OUT"/gwy2025.xlsx "$OUT"/sydw2025.xlsx \
+    "$OUT"/gwy2026.xlsx "$OUT"/sydw2026.xlsx --out "$OUT/可报岗位清单.xlsx"
 ```
 
 判定口径（应届、定向、党员、年龄、学历学位、专业、工作经历、地域、证书）见 `references/screening-rules.md`。改规则只改脚本里的 `judge()`，不要每次手写筛选逻辑。
