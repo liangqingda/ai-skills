@@ -385,4 +385,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BrokenPipeError:   # 输出被 head / 管道截断时不报错
+        sys.stdout.close()

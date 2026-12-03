@@ -12,7 +12,7 @@
   python3 build_report.py --inputs ../out/*.xlsx --out ../out/可报岗位清单.xlsx \
       [--entry-json entry.json]
 """
-import argparse, glob, json, os
+import argparse, glob, json, os, re
 import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.utils import get_column_letter
@@ -62,6 +62,74 @@ def _load_entry_json(path):
 def entry_of(row):
     m = CHANNEL_META.get((str(row.get("年度")), row.get("渠道")), DEFAULT_ENTRY)
     return f"{m['平台']}｜{m['入口']}"
+
+
+# 岗位类型归组：按“单位名 + 岗位名”匹配，从上到下第一条命中即归类。
+# 单位名比岗位名稳定（科室名年年换），所以先看单位；只有单位看不出来时才靠岗位名兜底。
+TYPE_RULES = [
+    ("大数据/信息中心", r"大数据|信息中心|数据中心|信息化|数据业务"),
+    ("街道综合事务", r"街道综合事务服务中心|街道办事处|街道办|街道"),
+    ("退役军人服务", r"退役军人|军队离休退休|军休|军供"),
+    ("医疗卫生", r"人民医院|医院|疾病预防控制|卫生监督|卫生健康|卫生院|医疗|疾控"),
+    ("人社与就业服务", r"人力资源和社会保障|就业和人才|社会保险|社保"),
+    ("住房公积金", r"住房公积金"),
+    ("住建与不动产", r"住房和城市建设|住房城市建设|住房城乡建设|工程质量|土地储备|不动产登记|住建局|住房保障"),
+    ("信访与政务热线", r"信访|12345"),
+    ("宣传文化体育", r"新闻传媒|文化旅游|体育事业|图书馆|博物馆|文化馆|融媒体|广电"),
+    ("统计信用与公证", r"统计普查|信用中心|公证处|统计"),
+    ("海洋渔业与农业", r"海洋发展|海洋与渔业|现代农业生产|农业农村|渔业"),
+    ("党校与档案", r"党校|档案馆|党史"),
+    ("残联与群团", r"残疾人|青少年发展|总工会|工会|妇联|科协|科技馆|共青团"),
+    ("科技服务", r"科技发展服务中心|科技创新|科技局|科技成果"),
+    ("教育系统", r"学校|教育局|学院|幼儿园|教师"),
+    ("机关综合管理", r"局|委员会|管委会|办公室|政府|区委|县委|宣传部|组织部"),
+]
+
+
+def position_type(unit: str, post: str) -> str:
+    text = f"{unit} {post}"
+    for name, pat in TYPE_RULES:
+        if re.search(pat, text):
+            return name
+    return "其他"
+
+
+def build_type_sheet(wb, rows):
+    """跨年对比：按“岗位类型 × 渠道”统计各年度条数，回答“哪类岗位每年都出”"""
+    years = sorted({str(r.get("年度")) for r in rows})
+    ws = wb.create_sheet("跨年对比")
+    head = ["岗位类型", "渠道"] + years + ["合计", "出现年度", "代表岗位（最多2条）", "提示"]
+    ws.append(head)
+
+    agg = {}
+    for r in rows:
+        if r.get("判定") not in ("可报", "待确认"):
+            continue
+        t = position_type(str(r.get("单位", "")), str(r.get("岗位", "")))
+        k = (t, str(r.get("渠道", "")))
+        a = agg.setdefault(k, {"years": {}, "samples": []})
+        y = str(r.get("年度"))
+        a["years"][y] = a["years"].get(y, 0) + 1
+        if len(a["samples"]) < 2:
+            a["samples"].append(f"{r.get('单位')}·{r.get('岗位')}")
+
+    for (t, ch), a in sorted(agg.items(), key=lambda kv: (-sum(kv[1]["years"].values()), kv[0][0])):
+        counts = [a["years"].get(y, 0) for y in years]
+        total = sum(counts)
+        hit_years = [y for y in years if a["years"].get(y)]
+        span = len(hit_years)
+        if span > 1:
+            hint = "每年都招，重点准备这一类"
+        elif span == 1 and total >= 3:
+            hint = "只出现过一年但同类型岗位多，按类型准备"
+        else:
+            hint = "偶发，别押注"
+        ws.append([t, ch] + counts + [total, "、".join(hit_years), "；".join(a["samples"]), hint])
+
+    style_table(ws, [18, 10] + [8] * len(years) + [8, 14, 70, 30])
+    ws.freeze_panes = "C2"
+    return ws
+
 
 
 def load(paths):
@@ -128,24 +196,8 @@ def main():
                    m["报名"], m["笔试"], m["备注"]])
     style_table(ws, [8, 10, 26, 50, 40, 50, 34, 34, 46])
 
-    # 跨年对比：同一「单位+岗位」在哪些年度出现过
-    ws = wb.create_sheet("跨年对比")
-    ws.append(["单位", "岗位", "渠道", "出现年度", "状态", "提示"])
-    pair = {}
-    for r in rows:
-        if r.get("判定") not in ("可报", "待确认"):
-            continue
-        key = (r.get("单位", ""), r.get("岗位", ""), r.get("渠道", ""))
-        pair.setdefault(key, {"years": set(), "latest": ""})
-        pair[key]["years"].add(str(r.get("年度")))
-        pair[key]["latest"] = str(r.get("年度")) if str(r.get("年度")) > pair[key]["latest"] else pair[key]["latest"]
-    for (unit, post, ch), v in sorted(pair.items(), key=lambda kv: (-len(kv[1]["years"]), kv[0][0])):
-        ys = sorted(v["years"])
-        span = 2 if len(ys) > 1 else 1
-        status = "两年都有" if len(ys) > 1 else f"仅{ys[0]}"
-        hint = "岗位类型稳定，值得重点准备" if len(ys) > 1 else "只出现过一次，别押注，按岗位类型准备"
-        ws.append([unit, post, ch, "、".join(ys), status, hint])
-    style_table(ws, [40, 28, 10, 14, 12, 44])
+    # 跨年对比：按「岗位类型 × 渠道」统计，回答“哪类岗位每年都出”
+    build_type_sheet(wb, rows)
 
     # 汇总
     ws = wb.create_sheet("筛选口径与汇总")

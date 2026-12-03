@@ -9,6 +9,7 @@ import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
 from screen_positions import judge, age_at  # noqa: E402
+from build_report import position_type  # noqa: E402
 
 PROFILE = json.load(open(os.path.join(HERE, "..", "references", "profile.json"), encoding="utf-8"))
 
@@ -40,6 +41,23 @@ CASES = [
 ]
 
 
+TYPE_CASES = [
+    ("大连庄河市大数据中心", "数据业务部工作人员", "大数据/信息中心"),
+    ("大连市沙河口区西安路街道综合事务服务中心", "社会事务工作人员一", "街道综合事务"),
+    ("大连市退役军人服务中心", "信访接待工作人员二", "退役军人服务"),
+    ("大连市军队离休退休干部服务中心", "军休文化建设工作人员", "退役军人服务"),
+    ("大连金普新区卫生健康局", "财务信息科工作人员", "医疗卫生"),
+    ("大连市甘井子区住房和城市建设局", "物业和房屋安全科", "住建与不动产"),
+    ("大连市普兰店公证处", "公证员助理", "统计信用与公证"),
+    ("大连市住房公积金管理中心", "综合业务岗", "住房公积金"),
+    ("大连市科技馆（大连市青少年科技教育中心）", "综合部工作人员", "残联与群团"),
+    ("中共大连市甘井子区委党校", "综合事务部工作人员", "党校与档案"),
+    ("大连新闻传媒集团", "新闻采编工作人员一", "宣传文化体育"),
+    ("大连市财政局", "综合管理岗", "机关综合管理"),
+    ("某不认识的单位", "某岗位", "其他"),
+]
+
+
 def main():
     bad = 0
     for case in CASES:
@@ -51,7 +69,14 @@ def main():
         bad += 0 if ok else 1
 
     assert age_at("1998-01-27", "2026-02-01") == 28, "实岁计算错误"
-    print(f"\n共 {len(CASES)} 例，失败 {bad} 例")
+
+    for unit, post, want in TYPE_CASES:
+        got = position_type(unit, post)
+        ok = got == want
+        print(f"{'✅' if ok else '❌'} 类型归组 {unit[:14]}·{post[:10]}｜期望 {want} 得到 {got}")
+        bad += 0 if ok else 1
+
+    print(f"\n共 {len(CASES) + len(TYPE_CASES)} 例，失败 {bad} 例")
     sys.exit(1 if bad else 0)
 
 
