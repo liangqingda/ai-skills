@@ -10,6 +10,7 @@
   "work_years": 8,
   "has_continuous_social_insurance": true,
   "certificates": [],
+  "household": "大连",
   "target_region": "大连",
   "excluded_area_keywords": ["长海", "瓦房店", "庄河", "普兰店"],
   "exclude_township": true,

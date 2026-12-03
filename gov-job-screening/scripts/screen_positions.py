@@ -15,9 +15,16 @@
   * 表头位置、列序在各年度不一致：按表头文字定位"专业"列，其余列用相对偏移
   * 专业匹配只做"命中/不命中/待确认"三态，不替用户做最终判断
 """
-import argparse, json, os, re, sys, tempfile, zipfile, io
+import argparse, datetime, json, os, re, sys, tempfile, zipfile, io
 
-EXCLUDE_SCHOOL_TEACHER = "教师资格"
+# ---- 判定关键词集中在此，人工维护只改这里 ----
+KW_SCHOOL_TEACHER = ("教师资格",)                       # 教师岗硬门槛
+RE_YINGJIE = re.compile(r"应届|非在职|未落实工作")
+RE_DINGXIANG = re.compile(r"服务基层项目|三支一扶|大学生村官|退役|服务期满|定向|村官")
+RE_AGE = re.compile(r"(\d{2})\s*周岁")
+RE_EXP = re.compile(r"(\d+)\s*年(?:及)?以上")
+RE_CERT = re.compile(r"资格证|执业|职称|证书")
+RE_MAJOR_UNLIMITED = re.compile(r"^(不限|无限制|专业不限)")
 
 
 def fix_name(name: str) -> str:
@@ -107,6 +114,8 @@ def read_gwy(src):
         c_party = col("政治面貌")
         c_exp = col("基层")
         c_other = col("其他条件", "其他要求")
+        c_note = col("备注")
+        c_ratio = col("面试比例", "开考比例")
         for r in range(hdr + 1, sh.nrows):
             if c_unit is None:
                 break
@@ -127,6 +136,8 @@ def read_gwy(src):
                 "政治面貌": norm(sh.cell_value(r, c_party)) if c_party is not None else "",
                 "工作经历": norm(sh.cell_value(r, c_exp)) if c_exp is not None else "",
                 "其他条件": norm(sh.cell_value(r, c_other)) if c_other is not None else "",
+                "备注": norm(sh.cell_value(r, c_note)) if c_note is not None else "",
+                "竞争度": norm(sh.cell_value(r, c_ratio)) if c_ratio is not None else "",
                 "电话": "",
             })
     return rows
@@ -167,6 +178,8 @@ def read_sydw(src):
             c_deg = find_col(cols, "学位")
             c_exp = find_col(cols, "工作经历")
             c_other = find_col(cols, "其他条件")
+            c_note = find_col(cols, "备注")
+            c_ratio = find_col(cols, "面试比例", "开考比例")
             c_tel = find_col(cols, "联系", "电话")
             if c_unit is None or c_major is None:
                 continue
@@ -189,6 +202,8 @@ def read_sydw(src):
                     "政治面貌": "",
                     "工作经历": g(c_exp),
                     "其他条件": g(c_other),
+                    "备注": g(c_note),
+                    "竞争度": g(c_ratio),
                     "电话": g(c_tel),
                 })
         wb.close()
@@ -196,23 +211,34 @@ def read_sydw(src):
 
 
 # ---------------- 判定 ----------------
-def judge(rec, p, year):
+def age_at(birth: str, ref: str) -> int:
+    """按参考日计算实岁（周岁），避免 '年减年' 在临界月份误判"""
+    b = datetime.date.fromisoformat(birth)
+    r = datetime.date.fromisoformat(ref)
+    return r.year - b.year - ((r.month, r.day) < (b.month, b.day))
+
+
+def judge(rec, p, year, as_of=None):
     reasons, unsure, good = [], [], []
-    other = rec["其他条件"] + " " + rec.get("政治面貌", "")
+    note = rec.get("备注", "")
+    other = " ".join(x for x in (rec.get("其他条件", ""), rec.get("政治面貌", ""), note) if x)
     major_txt = rec["专业"]
-    age = int(year) - int(p["birth"][:4])
+    # 报名期集中在 1–2 月，年龄一律按该日算实岁；公告另有基准日的用 --as-of 覆盖
+    age = age_at(p["birth"], as_of or f"{year}-02-01")
 
     # 应届 / 定向
-    if re.search(r"应届|非在职|未落实工作", other) and "不限应届" not in other:
+    if RE_YINGJIE.search(other) and "不限应届" not in other:
         reasons.append("限应届")
-    if re.search(r"服务基层项目|三支一扶|大学生村官|退役|服务期满|定向|村官", other):
+    if RE_DINGXIANG.search(other):
         reasons.append("定向岗（限项目人员/退役士兵）")
-    # 户籍
-    if "户籍" in other:
-        if any(k in other for k in p["excluded_area_keywords"]):
-            reasons.append("限指定区县户籍")
+    # 户籍：先看"不限户籍"，再看本地（大连/辽宁）视为满足，最后才判区县限制
+    if "户籍" in other and not re.search(r"不限户籍|户籍[^。；]{0,6}不限", other):
+        if re.search(r"大连|本市|本地|辽宁", other):
+            good.append("限本地户籍（已满足）")
+        elif any(k in other for k in p["excluded_area_keywords"]) or re.search(r"限[^。；]{0,8}(县|区)户籍", other):
+            reasons.append("限指定地区户籍")
         else:
-            unsure.append("限户籍，需核对是否为限大连户籍")
+            unsure.append("限户籍，需核对范围")
     # 党员
     if not p["party_member"] and re.search(r"中共党员|党员", other):
         reasons.append("要求党员")
@@ -224,20 +250,20 @@ def judge(rec, p, year):
         reasons.append("学历要求博士")
     if re.search(r"硕士|研究生", deg) and "学士" not in deg:
         reasons.append("学位要求硕士及以上")
-    # 年龄
-    for m in re.finditer(r"(\d{2})\s*周岁", other + " " + major_txt):
+    # 年龄（按实岁）
+    for m in RE_AGE.finditer(other + " " + major_txt):
         limit = int(m.group(1))
         if limit <= 45 and age > limit:
-            reasons.append(f"年龄限{limit}周岁")
+            reasons.append(f"年龄限{limit}周岁（按{as_of}已{age}岁）")
             break
     # 工作经历
-    for m in re.finditer(r"(\d+)\s*年(?:及)?以上", rec["工作经历"] + " " + other):
+    for m in RE_EXP.finditer(rec["工作经历"] + " " + other):
         need = int(m.group(1))
         if need > p["work_years"]:
             reasons.append(f"要求{need}年工作经历")
             break
-    # 资格证书
-    if EXCLUDE_SCHOOL_TEACHER in other:
+    # 教师资格
+    if any(k in other for k in KW_SCHOOL_TEACHER):
         reasons.append("要求教师资格证")
     # 地域
     loc = rec["单位"] + " " + rec["层级"]
@@ -248,25 +274,33 @@ def judge(rec, p, year):
             reasons.append("郊县乡镇街道（已排除）")
         else:
             good.append("郊县城区单位")
-    # 资格证书 / 性别 / 体检等附加条件
-    if re.search(r"资格证|执业|职称|证书", other):
+    # 证书 / 性别 / 备注里的隐藏门槛
+    if RE_CERT.search(other):
         unsure.append("其他条件要求资格证书，需自查")
     if "限女性" in other:
         reasons.append("限女性")
+    if note and re.search(r"驻岛|海岛|值班|出差|体能|视力|身高|夜间|加班|经常", note):
+        unsure.append(f"备注有附加要求：{note[:24]}")
     # 专业
     mt = major_txt.strip()
-    if mt in ("", "不限", "无限制", "专业不限") or re.match(r"^(本科[:：])?(不限|无限制|专业不限)", mt):
+    if mt in ("", "不限", "无限制", "专业不限") or RE_MAJOR_UNLIMITED.match(mt):
         good.append("专业不限")
+    elif re.search(r"相关专业|相近专业", mt):
+        unsure.append("只写“相关/相近专业”，需电话确认认定口径")
     else:
-        # 只比较本科段：岗位常写"本科：A、B；研究生：不限"，研究生段不能当成本科可不限
+        # 只比较本科段：岗位常写"本科：A、B；研究生：不限"，研究生段不能当成本科不限
         seg = re.split(r"研究生|硕士", mt)[0] if re.search(r"本科|研究生|硕士", mt) else mt
         seg = re.sub(r"^本科[:：]?", "", seg)
-        cands = p["majors"] + p["major_categories"]
-        if any(c and c in seg for c in cands):
+        # 去掉括号补充说明，避免"（不含物流管理）"这类内容干扰；同时允许"管理科学与工程"不带"类"
+        seg_core = re.sub(r"[（(][^）)]*[）)]", "", seg).strip()
+        cands = list(p["majors"]) + [c for c in p["major_categories"]]
+        cands += [c[:-1] for c in p["major_categories"] if c.endswith("类")]
+        hit = [c for c in cands if c and len(c) >= 4 and (c in seg_core or c in seg)]
+        if hit:
             good.append("专业命中")
-        elif re.search(r"计算机", seg) and p.get("accept_uncertain_major"):
+        elif re.search(r"计算机", seg_core) and p.get("accept_uncertain_major"):
             unsure.append("计算机类岗，需电话确认专业归类")
-        elif re.search(r"管理科学与工程|信息管理", seg):
+        elif re.search(r"管理科学与工程|信息管理|管理学", seg_core):
             unsure.append("相关专业类别，需电话确认")
         else:
             reasons.append("专业不符")
@@ -274,7 +308,8 @@ def judge(rec, p, year):
     if reasons:
         return "不可报", "；".join(reasons)
     if unsure:
-        return "待确认", "；".join(unsure)
+        marked = "；".join(f"{chr(0x2460 + i)}{x}" for i, x in enumerate(unsure[:9]))
+        return "待确认", marked
     return "可报", "；".join(good) or "条件全部满足"
 
 
@@ -285,6 +320,7 @@ def main():
     ap.add_argument("--year", required=True)
     ap.add_argument("--channel", required=True)
     ap.add_argument("--region", default="大连")
+    ap.add_argument("--as-of", default=None, help="年龄计算基准日，默认 YYYY-02-01")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     p = json.load(open(a.profile, encoding="utf-8"))
@@ -296,7 +332,7 @@ def main():
 
     out = []
     for r in recs:
-        v, why = judge(r, p, a.year)
+        v, why = judge(r, p, a.year, a.as_of)
         r = dict(r, 年度=a.year, 判定=v, 说明=why)
         out.append(r)
 
@@ -313,7 +349,8 @@ def main():
     ws = wb.active
     ws.title = "筛选结果"
     heads = ["年度", "渠道", "判定", "单位", "层级", "岗位", "人数", "考试类别",
-             "学历", "学位", "专业要求", "工作经历", "其他条件", "说明", "联系电话"]
+             "学历", "学位", "专业要求", "工作经历", "其他条件", "备注", "竞争度",
+             "说明", "联系电话"]
     ws.append(heads)
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF")
@@ -323,15 +360,27 @@ def main():
     for x in sorted(out, key=lambda r: (order[r["判定"]], r["单位"])):
         ws.append([x["年度"], x["渠道"], x["判定"], x["单位"], x["层级"], x["岗位"], x["人数"],
                    x["考试类别"], x["学历"], x["学位"], x["专业"], x["工作经历"],
-                   x["其他条件"], x["说明"], x["电话"]])
+                   x["其他条件"], x.get("备注", ""), x.get("竞争度", ""), x["说明"], x["电话"]])
         fill = {"可报": "E8F5E9", "待确认": "FFF8E1", "不可报": "FFEBEE"}[x["判定"]]
         ws.cell(row=ws.max_row, column=3).fill = PatternFill("solid", fgColor=fill)
-    widths = [8, 10, 9, 34, 8, 24, 6, 8, 14, 10, 46, 18, 40, 30, 15]
+    widths = [8, 10, 9, 34, 8, 24, 6, 8, 14, 10, 46, 18, 40, 30, 12, 34, 15]
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
     ws.freeze_panes = "A2"
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     wb.save(a.out)
+
+    # 伴随一份元信息，供 build_report 写"数据来源与生成时间"，保证结果可复现
+    meta = {
+        "channel": a.channel,
+        "year": a.year,
+        "as_of": a.as_of or f"{a.year}-02-01",
+        "generated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "sources": [{"path": s, "size": os.path.getsize(s) if os.path.exists(s) else None} for s in a.source],
+        "parsed": len(out),
+    }
+    with open(os.path.splitext(a.out)[0] + ".meta.json", "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=2)
     print("已输出：", a.out)
 
 
