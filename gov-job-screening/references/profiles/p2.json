@@ -24,8 +24,11 @@
   ],
   "full_time": true,
   "gender": "女",
-  "grassroots_proof": [],
-  "grassroots_work_years": 3,
+  "grassroots_proof": [
+    "劳动合同",
+    "社保记录"
+  ],
+  "grassroots_work_years": 4,
   "has_continuous_social_insurance": true,
   "household": "大连",
   "major_categories": [
@@ -35,9 +38,9 @@
     "金融学"
   ],
   "name": "王姝涵",
-  "notes": "工作年限自述 3-5 年，按区间下限 3 年保守计，待补具体入职年月后可上调。3 年均为私企工作，按 2026 辽宁省考公告“各类企业”口径计入基层工作经历，资格审查需劳动合同/社保记录佐证——grassroots_proof 留空，补上前基层年限类岗位记待确认。非服务基层项目人员，三支一扶/辽西北/西部计划/特岗教师等定向岗不可报。持会计专业技术资格（初级），财经类带会计证要求的岗位按已满足处理。共青团员按群众口径（party_member=false）。排除区县与乡镇街道沿用本人偏好，如有异议需改。",
+  "notes": "工作年限 4 年，均为私企工作，按 2026 辽宁省考公告“各类企业”口径全部计入基层工作经历；证明材料齐全（劳动合同 + 社保缴纳记录），基层年限类岗位可判可报。非服务基层项目人员，三支一扶/辽西北/西部计划/特岗教师等定向岗不可报。持会计专业技术资格（初级），财经类带会计证要求的岗位按已满足处理。共青团员按群众口径（party_member=false）。排除区县与乡镇街道沿用本人偏好，如有异议需改。",
   "party_member": false,
   "target_region": "大连",
   "updated": "2026-12-05",
-  "work_years": 3
+  "work_years": 4
 }

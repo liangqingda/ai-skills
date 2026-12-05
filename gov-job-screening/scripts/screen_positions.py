@@ -355,8 +355,11 @@ def judge(rec, p, year, as_of=None):
             reasons.append(f"要求{need}年工作经历")
             break
     # 年限够了还得拿得出证明：资格审查要劳动合同、社保记录或单位开具的经历证明
-    if grass_need and not reasons and not (p.get("grassroots_proof") or []):
-        unsure.append("基层经历需劳动合同/社保记录佐证，画像未登记证明材料")
+    if grass_need and not reasons:
+        if p.get("grassroots_proof"):
+            good.append(f"基层工作经历 {grass_years} 年（要求 {grass_need} 年，材料齐全）")
+        else:
+            unsure.append("基层经历需劳动合同/社保记录佐证，画像未登记证明材料")
     if exp_txt and exp_txt not in ("不限", "无限制", "-", "无"):
         core = exp_domain(exp_txt)
         allowed = p.get("experience_domains") or []
