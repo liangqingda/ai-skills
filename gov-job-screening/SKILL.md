@@ -67,7 +67,7 @@ python3 scripts/screen_positions.py --source "$OUT/cache/2026省考.zip" --profi
 python3 scripts/screen_positions.py --source "$OUT/cache/2026事业编.zip" --profile references/profile.json \
     --year 2026 --channel 事业单位 --out "$OUT/sydw2026.xlsx"
 python3 scripts/build_report.py --inputs "$OUT"/gwy2025.xlsx "$OUT"/sydw2025.xlsx \
-    "$OUT"/gwy2026.xlsx "$OUT"/sydw2026.xlsx --out "$OUT/可报岗位清单.xlsx"
+    "$OUT"/gwy2026.xlsx "$OUT"/sydw2026.xlsx --person 我 --out "$OUT/可报岗位清单.xlsx"
 
 # 出表后立刻过机器审计闸门；退出码 1 = 有 CRITICAL，不许交付
 python3 scripts/audit_positions.py --book "$OUT/可报岗位清单.xlsx"
@@ -118,7 +118,9 @@ python3 scripts/audit_positions.py --book "$OUT/可报岗位清单.xlsx" --inspe
 ## 六、交付
 
 - **落点固定**：产物导入飞书云空间中与 Skill 同名的文件夹 `gov-job-screening`（根目录下）。文件夹不存在就先 `lark-cli drive +create-folder --name "gov-job-screening"`，再用 `lark-cli drive files list --params '{"folder_token":""}'` 现查 folder_token；不要写死 token，也不要把表散落在根目录。
-- **表名带人**：本人 → `大连可报岗位清单（2025-2026）`；别人 → `张三 可报岗位清单（2025-2026）`。同一个文件夹里一人一份，不要用新表覆盖别人的旧表；换新版时，文件夹内本人名下的历史版本（无论名称是否与新版相同）一律删除，只留最新一份，别人的表不动。
+- **表名带人（后缀式）**：统一格式 `大连可报岗位清单（<年度范围>） - <姓名>`，本人也带名，如 `大连可报岗位清单（2025-2026） - 梁青达`；别人如 `大连可报岗位清单（2025-2026） - 张三`。分隔符固定为 ` - `（空格-短横-空格），取最后一段为归属人。
+- **归属以登记档案为准，不靠文件名猜**：`references/profiles/index.json` 是归属权威，文件名只是给人看的标签；表内「筛选口径与汇总」页顶部必须写「考生：<姓名>」（`build_report.py --person` 自动写入），改名后也能从表内确认是谁的。
+- **删旧版前先跑归属核对**：导入新表后，把 `lark-cli drive files list` 的结果交给 `scripts/ownership_check.py --person <执行人> --keep-token <新表token>`，分四桶：`keep_new`（新表，留）、`mine_old`（本人历史版本，核对后删）、`others`（已登记别人的表，不动）、`unknown`（匹配不到登记人，列出来人工确认，不擅自删）。只有 `mine_old` 允许删除；`others` / `unknown` 一律保留。
 - 表格用 `sheet` 技能 `+workbook-import --folder-token <该文件夹>` 导入后交付；本地 xlsx 只作中间产物。正文给摘要（几场考试、可报几条、最值得报的 2–3 个、下一步动作），不贴裸链接。
 - **必须带报名入口，不能只给岗位**：产物固定 5 张子表——`可报岗位`、`待确认岗位`、`报名入口与时间`、`跨年对比`、`筛选口径与汇总`；前两张每行末尾有「报名入口」列（平台 + 入口页 URL），`报名入口与时间` 给每个「年度 × 渠道」的报名平台、入口页、实际报名系统、公告页、报名时间、笔试时间、备注。报名时间与公告链接从当年公告现取；若公告正文给了 `zp.cpta.com.cn/...?examid=xxx` 这类实际系统链接，抓下来写成 `{"2026|省考":{"系统":"<链接>"}}` 用 `--entry-json` 传给 `build_report.py`，不要写死在代码里。
 - 两张清单必须带「竞争度」列（岗位表原有的面试比例 / 最低开考比例），并保留「备注」列原文：备注里的“需经常出差/夜间值班/驻岛”已并入判定，会以 ①②③ 编号落在「说明」里。

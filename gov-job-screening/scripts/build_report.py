@@ -12,7 +12,7 @@
   python3 build_report.py --inputs ../out/*.xlsx --out ../out/可报岗位清单.xlsx \
       [--entry-json entry.json]
 """
-import argparse, glob, json, os, re
+import argparse, glob, json, os, re, sys
 import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.utils import get_column_letter
@@ -62,6 +62,16 @@ def _load_entry_json(path):
 def entry_of(row):
     m = CHANNEL_META.get((str(row.get("年度")), row.get("渠道")), DEFAULT_ENTRY)
     return f"{m['平台']}｜{m['入口']}"
+
+
+def resolve_person_name(spec):
+    """--person 接受人名/别名/画像文件路径；返回要写进汇总页的考生姓名"""
+    if spec and os.path.exists(spec):
+        return json.load(open(spec, encoding="utf-8")).get("name", "本人")
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from profile_register import load_index, find_person
+    rec, _ = find_person(load_index(), spec)
+    return (rec or {}).get("name", "本人")
 
 
 # 岗位类型归组：按“单位名 + 岗位名”匹配，从上到下第一条命中即归类。
@@ -171,8 +181,10 @@ def main():
     ap.add_argument("--inputs", nargs="+", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--entry-json", default=None)
+    ap.add_argument("--person", default="我", help="考生姓名/别名/画像文件路径，写入汇总页并用于命名")
     a = ap.parse_args()
     _load_entry_json(a.entry_json)
+    person_name = resolve_person_name(a.person)
     paths = [p for pat in a.inputs for p in (glob.glob(pat) or [pat])]
     rows = load(paths)
 
@@ -207,6 +219,8 @@ def main():
     ws = wb.create_sheet("筛选口径与汇总")
     ws["A1"] = "编制岗位筛选结果汇总"
     ws["A1"].font = Font(bold=True, size=14)
+    ws["A2"] = f"考生：{person_name}"
+    ws["A2"].font = Font(bold=True)
     ws["A3"] = "按年度 × 渠道统计（条）"
     ws["A3"].font = Font(bold=True)
     ws.append(["年度", "渠道", "岗位总数", "可报", "待确认"])
@@ -270,7 +284,12 @@ def main():
 
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     wb.save(a.out)
+    years = sorted({str(r.get("年度")) for r in rows})
+    year_range = f"{years[0]}-{years[-1]}" if len(years) > 1 else years[0]
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from ownership import delivery_title
     print(f"可报 {counts['可报']} 条，待确认 {counts['待确认']} 条 -> {a.out}")
+    print(f"建议交付名：{delivery_title(person_name, year_range)}")
 
 
 if __name__ == "__main__":
