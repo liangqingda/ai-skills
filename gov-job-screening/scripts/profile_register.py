@@ -36,9 +36,11 @@ QUESTIONS = [
     ("work_years", "可认定的工作年限（整数）", True, "排除“2 年以上经历”类硬门槛"),
     ("grassroots_work_years", "其中基层工作经历年限（整数，可空；各类企业含私企、事业单位经历都算，仅排除在校实习与市级以上机关借调）", False, "岗位要求“X 年基层工作经历”时比对；不填则按总年限计"),
     ("grassroots_proof", "基层经历证明材料（数组：劳动合同/社保记录/工作证明，可空）", False, "年限达标但拿不出证明材料，只能记待确认"),
-    ("household", "户籍所在地（如 大连 / 沈阳）", True, "“限本地户籍”可直接判可报"),
-    ("target_region", "目标城市（默认 大连）", True, "只读该市岗位表"),
-    ("excluded_area_keywords", "不接受的区县（数组，可空）", False, "排除这些区县的乡镇/街道"),
+    ("household", "户籍所在地（写到区县/旗，如 内蒙古赤峰市敖汉旗；只写“大连”会判不出区县户籍岗）", True, "限本地/限某区县户籍时逐级比对"),
+    ("household_district", "户籍所在区县（如 甘井子 / 敖汉旗，可空）", False, "“限本区县户籍”类岗位靠它判，不填只能记待确认"),
+    ("target_region", "目标城市（只考这里，如 大连）", True, "只读该市岗位表；筛选范围由它决定"),
+    ("exclude_districts", "整区县排除的地域（数组，如 长海/庄河/瓦房店；城区乡镇一并排除）", False, "通勤成本是硬约束，命中即判不可报；不填则一个区县都不排"),
+    ("excluded_area_keywords", "老口径：不接受的区县（数组，可空，仅排其乡镇街道）", False, "仅当 exclude_districts 未配置时生效"),
     ("exclude_township", "是否排除郊县乡镇街道（默认 true）", False, "乡镇岗服务期长、通勤远"),
     ("certificates", "已有证书（数组，可空）", False, "资格证类岗位判断"),
     ("accept_uncertain_major", "是否保留“待确认”的相邻专业岗（默认 true）", False, "计算机类等相邻专业岗是否列出"),
@@ -47,6 +49,7 @@ QUESTIONS = [
 DEFAULTS = {
     "major_categories": [],
     "excluded_area_keywords": [],
+    "exclude_districts": [],
     "exclude_township": True,
     "certificates": [],
     "accept_uncertain_major": True,
@@ -146,6 +149,7 @@ def main():
     ap.add_argument("--answers", help="答案 JSON 文件")
     ap.add_argument("--answers-json", help="答案 JSON 字符串")
     ap.add_argument("--force", action="store_true", help="已登记的人覆盖更新")
+    ap.add_argument("--copy-filters", help="沿用某人的筛选口径（目标城市、排除区县、乡镇开关），如 --copy-filters 梁青达")
     a = ap.parse_args()
 
     idx = load_index()
@@ -183,6 +187,18 @@ def main():
         answers = load_json(a.answers, {})
     elif a.answers_json:
         answers = json.loads(a.answers_json)
+
+    # 一家人常常“考同一个城市、排除同样的区县”，逐项重问没有意义
+    if a.copy_filters:
+        src, _ = find_person(idx, a.copy_filters)
+        if not src:
+            sys.exit(f"找不到要沿用筛选口径的画像：{a.copy_filters}")
+        base = load_json(os.path.join(ROOT, src["file"]), {})
+        for k in ("target_region", "exclude_districts", "excluded_area_keywords", "exclude_township"):
+            if answers.get(k) in (None, "", []):
+                answers[k] = base.get(k)
+        print(f"已沿用 {a.copy_filters} 的筛选口径：目标城市 {answers.get('target_region')}，"
+              f"排除 {answers.get('exclude_districts')}", file=sys.stderr)
 
     prof, missing, errors = validate(a.name, answers, a.force)
     if missing or errors:

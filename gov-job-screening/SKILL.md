@@ -28,11 +28,11 @@ description: 按考生画像筛选辽宁省公务员考试（省考）、参照�
 **登记流程（register）**，不要自己编，也不要一次问十个问题：
 
 1. 先 `python3 scripts/profile_register.py --list` 看这个人是否已登记；已登记就直接用，要改则加 `--force`。
-2. 用 `python3 scripts/profile_register.py --template` 拿问题清单，然后**用 `interaction_ask` 一次性问 4 个以内最关键的问题**，剩下的（如证书、是否接受远郊区县）用默认值并在结果里说明默认了什么。必问的是：出生年月日、学历+学位+是否全日制、专业全称（照毕业证）、是否党员、工作年限、户籍、目标城市。
+2. 用 `python3 scripts/profile_register.py --template` 拿问题清单，然后**用 `interaction_ask` 一次性问 4 个以内最关键的问题**，剩下的（如证书、是否接受远郊区县）用默认值并在结果里说明默认了什么。必问的是：出生年月日、学历+学位+是否全日制、专业全称（照毕业证）、是否党员、工作年限、**户籍（写到区县/旗）**、**目标城市**、**排除哪些区县**。最后两项决定筛选范围，不登记清楚就等于没有口径；同一家人/同事口径相同，用 `--copy-filters 梁青达` 直接沿用，不必逐项重问。
 3. 拿到答案后一次写入：
    ```bash
    python3 scripts/profile_register.py --save --name 张三 --relation 同事 \
-       --alias 三哥 --answers ./answers.json     # 或 --answers-json '{...}'
+       --alias 三哥 --copy-filters 梁青达 --answers ./answers.json   # 或 --answers-json '{...}'
    ```
    脚本会校验格式、分配 `profiles/pN.json`、更新登记表；缺项会返回 `missing` 列表，补齐再存。
 4. 登记完回报：登记到哪个文件、哪些字段用了默认值、还有哪几项建议补（例如“证书没填，资格证类岗位只会记待确认”）。
