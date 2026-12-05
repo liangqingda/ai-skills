@@ -352,7 +352,9 @@ def judge(rec, p, year, as_of=None):
     loc = f"{rec['单位']} {rec['层级']} {rec.get('系统', '')}"
     # 整区县排除：通勤成本是硬约束，不是"能报就值得报"。名单里的区县（长海、庄河、瓦房店、
     # 长兴岛、普兰店、金普/金州）连市直区直一起排，不再区分城区与乡镇。
-    hit_dist = next((d for d in (p.get("exclude_districts") or []) if d and d in loc), "")
+    # 驻地也常只写在岗位名里（如“普湾新区（普兰店）办事处”），只读单位名会把这类岗漏成待确认。
+    loc_with_post = f"{loc} {rec['岗位']}"
+    hit_dist = next((d for d in (p.get("exclude_districts") or []) if d and d in loc_with_post), "")
     if hit_dist:
         reasons.append(f"远郊区县（{hit_dist}，已排除）")
     elif "长海" in loc:      # 老画像没有 exclude_districts 时，仍按"长海全排"的原规则走
