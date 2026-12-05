@@ -44,6 +44,7 @@ QUESTIONS = [
     ("exclude_township", "是否排除郊县乡镇街道（默认 true）", False, "乡镇岗服务期长、通勤远"),
     ("certificates", "已有证书（数组，可空）", False, "资格证类岗位判断"),
     ("accept_uncertain_major", "是否保留“待确认”的相邻专业岗（默认 true）", False, "计算机类等相邻专业岗是否列出"),
+    ("pending_major_keywords", "岗位专业写法里可能被本单位放宽的存疑词（数组，如 计算机/经济学/会计；可空）", False, "事业编命中即记待确认，省考按目录硬判；空数组表示不保留"),
 ]
 
 DEFAULTS = {

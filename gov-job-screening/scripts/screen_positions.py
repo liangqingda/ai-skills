@@ -303,7 +303,29 @@ def exp_domain(text: str) -> str:
     return re.sub(r"[^\u4e00-\u9fa5]", "", core)
 
 
-def judge(rec, p, year, as_of=None):
+def pending_major_keywords(p, channel=""):
+    """岗位专业写法里“本单位可能放宽、也可能卡住”的词，由画像自己给。
+
+    省考有公布的专业目录，按目录硬判，不产出待确认；事业编各单位初审口径不一，
+    才把画像配置的存疑写法留成待确认。
+    `pending_major_keywords` 显式配置时以配置为准（空数组 = 不保留待确认）。
+    老画像没有这个字段时，只有专业本身与计算机/信息沾边才退回原口径——
+    把“计算机类”硬套到所有画像上，金融学也会被判出一堆计算机岗待确认。
+    """
+    if channel == "省考":
+        return []
+    kws = p.get("pending_major_keywords")
+    if isinstance(kws, list):
+        return [k for k in kws if k]
+    if p.get("accept_uncertain_major") and any(
+            ("信息" in m or "计算机" in m) for m in (p.get("majors") or [])):
+        return ["计算机", "管理科学与工程", "信息管理", "管理学"]
+    return []
+
+
+def judge(rec, p, year, as_of=None, channel=None):
+    # 渠道决定专业口径：省考按公务员专业目录硬判，事业编各单位初审口径不一（记待确认）
+    channel = channel or rec.get("渠道", "")
     reasons, unsure, good = [], [], []
     note = rec.get("备注", "")
     other = " ".join(x for x in (rec.get("其他条件", ""), rec.get("政治面貌", ""), note) if x)
@@ -492,19 +514,23 @@ def judge(rec, p, year, as_of=None):
         seg_core = re.sub(r"[（(][^）)]*[）)]", "", seg).strip()
         cands = list(p["majors"]) + [c for c in p["major_categories"]]
         cands += [c[:-1] for c in p["major_categories"] if c.endswith("类")]
-        hit = [c for c in cands if c and len(c) >= 4 and (c in seg_core or c in seg)]
+        # 类名按 4 字起才认（“金融”这种两字前缀会把“金融学类”“金融工程”全吸进来）；
+        # 毕业证上的专业全称不受这个限制——“金融学”“财政学”只有三个字，照样要精确命中
+        hit = [c for c in cands if c and (c in seg_core or c in seg)
+               and (len(c) >= 4 or c in p["majors"])]
+        kw = next((k for k in pending_major_keywords(p, channel) if k in seg_core), "")
         if hit:
             good.append("专业命中")
-        elif re.search(r"计算机", seg_core) and p.get("accept_uncertain_major"):
-            unsure.append("计算机类岗，需电话确认专业归类")
+        elif kw:
+            # 存疑写法由画像给出（本人是“信息管理与信息系统”→ 计算机类/管理科学与工程；
+            # 金融学则是“经济学类/财经类”这类可能被放宽的口径），不能写死成某一个专业。
+            unsure.append(f"专业写“{kw}”，需电话确认专业归类")
         elif (p.get("treat_adjacent_major_as_pending")
               and any(a in seg_core for a in (p.get("adjacent_major_categories") or []))):
             # 相邻专业类（电子信息类/自动化类/数学类/统计学类…）：不同单位认定口径不一,
             # 一律判"专业不符"会把边缘可报岗直接扔掉；开这个开关就改成留待电话核实。
             adj = next(a for a in p["adjacent_major_categories"] if a in seg_core)
             unsure.append(f"相邻专业类岗（{adj}），需电话确认专业归类")
-        elif re.search(r"管理科学与工程|信息管理|管理学", seg_core):
-            unsure.append("相关专业类别，需电话确认")
         else:
             reasons.append("专业不符")
 
@@ -562,7 +588,7 @@ def main():
 
     out = []
     for r in recs:
-        v, why = judge(r, p, a.year, a.as_of)
+        v, why = judge(r, p, a.year, a.as_of, a.channel)
         r = dict(r, 年度=a.year, 判定=v, 说明=why)
         out.append(r)
 

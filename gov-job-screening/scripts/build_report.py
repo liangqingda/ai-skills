@@ -76,6 +76,29 @@ def resolve_person_name(spec):
     return (rec or {}).get("name", "本人")
 
 
+def resolve_person_profile(spec):
+    """--person 对应的画像 dict；解析不到返回空 dict（话术与口径说明退回通用说法）"""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = spec if (spec and os.path.exists(spec)) else ""
+    if not path:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from profile_register import load_index, find_person
+        rec, _ = find_person(load_index(), spec)
+        path = os.path.join(root, rec["file"]) if rec and rec.get("file") else ""
+    if not path or not os.path.exists(path):
+        return {}
+    return json.load(open(path, encoding="utf-8"))
+
+
+def self_intro(prof):
+    """电话话术里的专业自述：说清毕业证专业与所属类别，别让对方反问“你什么专业”"""
+    majors = prof.get("majors") or []
+    if not majors:
+        return ""
+    cat = (prof.get("major_categories") or [""])[0]
+    return f"我本科是{majors[0]}（{cat}）" if cat else f"我本科是{majors[0]}"
+
+
 # 岗位类型归组：按“单位名 + 岗位名”匹配，从上到下第一条命中即归类。
 # 单位名比岗位名稳定（科室名年年换），所以先看单位；只有单位看不出来时才靠岗位名兜底。
 TYPE_RULES = [
@@ -85,10 +108,11 @@ TYPE_RULES = [
     ("医疗卫生", r"人民医院|医院|疾病预防控制|卫生监督|卫生健康|卫生院|医疗|疾控"),
     ("人社与就业服务", r"人力资源和社会保障|就业和人才|社会保险|社保"),
     ("住房公积金", r"住房公积金"),
-    ("住建与不动产", r"住房和城市建设|住房城市建设|住房城乡建设|工程质量|土地储备|不动产登记|住建局|住房保障"),
+    ("住建与不动产", r"住房和城市建设|住房城市建设|住房城乡建设|城市更新|工程质量|土地储备|不动产登记|住建局|住房保障"),
     ("信访与政务热线", r"信访|12345"),
     ("宣传文化体育", r"新闻传媒|文化旅游|体育事业|图书馆|博物馆|文化馆|融媒体|广电"),
     ("统计信用与公证", r"统计普查|信用中心|公证处|统计"),
+    ("财政税务与审计", r"财政|税务|审计"),
     ("海洋渔业与农业", r"海洋发展|海洋与渔业|现代农业生产|农业农村|渔业"),
     ("党校与档案", r"党校|档案馆|党史"),
     ("残联与群团", r"残疾人|青少年发展|总工会|工会|妇联|科协|科技馆|共青团"),
@@ -150,20 +174,26 @@ def build_type_sheet(wb, rows):
 
 PHONE_HEAD = ["优先级", "年度", "渠道", "单位", "岗位", "人数", "竞争度", "待核实项",
               "开口第一句", "联系人", "电话", "追问三句（每条都问）", "核实结果（回填）", "结论（回填）"]
-ASK_FOLLOWUP = ("①初审看毕业证上的专业名，还是看专业目录归类？"
-                "②如果目录里归到计算机类，需要学校开证明吗？"
+ASK_FOLLOWUP = ("①初审看毕业证上的专业名，还是看专业目录里的归类？"
+                "②岗位专业写的是具体专业名（不是“类”），我这个专业能不能放宽认定？"
                 "③其他条件里的经历/证书，报名时就必须有，还是可以入职前取得？")
 
 
-def phone_question(items: str) -> str:
-    """按待核实项生成开口话术：问什么由这一行缺什么决定，不给泛泛的一句"""
+def phone_question(items: str, intro: str = "") -> str:
+    """按待核实项生成开口话术：问什么由这一行缺什么决定，不给泛泛的一句。
+
+    `intro` 是考生本人的专业自述（如“我本科是金融学（金融学类）”），由画像给出；
+    话术里不能写死某个专业，否则换个人筛出来的电话清单还是别人那套台词。
+    """
+    me = intro or "我本科专业与岗位要求不完全一致"
     qs = []
-    if re.search(r"计算机类|专业归类", items):
-        qs.append("我本科是信息管理与信息系统（管理科学与工程类），岗位专业写的是“计算机类”，"
-                  "我这个专业能否通过资格初审？")
+    m = re.search(r"专业写“([^”]+)”", items)
+    if m:
+        qs.append(f"{me}，岗位专业要求是“{m.group(1)}”相关，我的专业能否通过资格初审？")
+    elif re.search(r"计算机类|专业归类", items):
+        qs.append(f"{me}，岗位专业写的是“计算机类”，我的专业能否通过资格初审？")
     if re.search(r"相关工作经历", items):
-        qs.append("岗位要求“2年及以上相关工作经历”，我做的是信息系统开发，"
-                  "这段经历算不算“相关”？")
+        qs.append("岗位要求“2年及以上相关工作经历”，我在企业的工作经历算不算“相关”？")
     if re.search(r"备注", items):
         qs.append("岗位备注里的附加要求（见待核实项），是硬性条件还是建议？")
     if re.search(r"证书|资格", items):
@@ -171,7 +201,7 @@ def phone_question(items: str) -> str:
     return "；".join(qs) or "按“待核实项”逐条确认"
 
 
-def build_phone_sheet(wb, rows):
+def build_phone_sheet(wb, rows, intro: str = ""):
     """电话核实清单：把待确认项变成能照着打的表，打完直接回填结论"""
     sel = [r for r in rows if r.get("判定") == "待确认"]
     ws = wb.create_sheet("电话核实清单")
@@ -205,7 +235,7 @@ def build_phone_sheet(wb, rows):
         items = str(r.get("说明") or "")
         ws.append(["P" + str(prio(r)), str(r.get("年度")), r.get("渠道", ""), r.get("单位", ""),
                    r.get("岗位", ""), r.get("人数", ""), r.get("竞争度", ""), items,
-                   phone_question(items), name, phone, ASK_FOLLOWUP, "", ""])
+                   phone_question(items, intro), name, phone, ASK_FOLLOWUP, "", ""])
 
     style_table(ws, [8, 7, 10, 34, 24, 6, 10, 40, 46, 12, 18, 46, 30, 12])
     ws.freeze_panes = "D2"
@@ -292,6 +322,7 @@ def main():
     a = ap.parse_args()
     _load_entry_json(a.entry_json)
     person_name = resolve_person_name(a.person)
+    prof = resolve_person_profile(a.person)
     paths = [p for pat in a.inputs for p in (glob.glob(pat) or [pat])]
     rows = load(paths)
 
@@ -309,7 +340,7 @@ def main():
         counts[verdict] = len(sel)
 
     # 电话核实清单：待确认项按优先级排好，配上联系人与话术，打完回填
-    build_phone_sheet(wb, rows)
+    build_phone_sheet(wb, rows, self_intro(prof))
 
     # 已排除岗位：不可报的行连理由一起留档，判错了用户能自己挑出来
     build_excluded_sheet(wb, rows)
@@ -355,16 +386,19 @@ def main():
     ws.cell(row=ws.max_row, column=1).font = Font(bold=True)
     notes = [
         "学历/学位：本科及以上、学士及以上可报；要求研究生或硕士学位的剔除。",
-        "应届：其他条件、备注写“限应届毕业生”的剔除（本人非应届）。",
+        "应届：其他条件、备注写“限应届毕业生”的剔除（画像按非应届处理）。",
         "党员：要求中共党员（含预备）的剔除。",
         "定向：服务基层项目、三支一扶、退役士兵、服务期满等定向岗位剔除。",
         "年龄：按报名期基准日（默认当年 2 月 1 日）算实岁，超过岗位上限（30/35 周岁）的剔除。",
-        "户籍：限大连/辽宁/本地户籍记为可报；限长海等特定区县户籍的剔除。",
+        "户籍：按画像户籍与岗位要求逐级（省/市/区县）比对；“本市/本地”指目标城市（target_region），不是画像户籍所在市。",
         "工作经历：岗位要求年限高于本人工作年限的剔除。",
         "地域：长海、庄河、瓦房店、长兴岛、普兰店、金普/金州按整区县剔除（含市直区直，不再区分城区与乡镇）；旅顺口区保留。未配置排除名单的画像退回原口径：仅剔除郊县乡镇/街道。",
-        "专业：只比对“本科”段并去掉括号补充说明；“信息管理与信息系统”“管理科学与工程类/管理科学与工程”记为命中，“计算机类”等相邻类别记为待确认。",
+        "专业：只比对“本科”段并去掉括号补充说明；画像的专业全称与所属类别命中即记可报；画像配置的存疑写法（"
+        + "、".join(prof.get("pending_major_keywords") or ["未配置"])
+        + "）只在事业编记待确认，省考按公布的专业目录硬判。",
         "备注：备注列已并入判定，出现驻岛/值班/出差/体能/视力等附加要求的记为待确认并提示。",
         "竞争度：展示岗位表原有的面试比例/开考比例，用于判断“招几人、进面几人”。",
+        "年度说明：表中的岗位来自实际发布年度的岗位表；下一年度公告通常在 1 月中下旬发布，公告前用本表做岗位类型预测，公告后必须用新表重跑。",
         "待确认项用 ①②③ 编号，逐条电话核实；确认不通过即视为不可报。",
         "覆盖范围：压缩包内全部岗位表都读，按“单位/层级含目标城市”逐行过滤——省考按系统拆表（省直、公安、法院、检察院、监狱戒毒），只按文件名过滤会整表漏掉。",
         "已排除岗位：不可报的行连理由一起列在「已排除岗位」子表，判据误杀可以自己挑出来；理由里的关键词就是撞的那一条。",

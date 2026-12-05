@@ -56,6 +56,12 @@
   "name": "梁青达",
   "notes": "exclude_districts 是整区县排除：名单内的区县不分城区乡镇，市直区直一起排；旅顺口区（约45公里、有地铁12号线）不在名单内，仍可报。excluded_area_keywords + exclude_township 是老口径，只排这些区县的乡镇街道，仅在 exclude_districts 未命中时生效。treat_adjacent_major_as_pending 已打开：相邻专业类（计算机类/电子信息类/数学类/统计学类）不再直接判专业不符，改为待确认，需电话核实。工作年限 7 年均为企业工作，按公告“各类企业”口径全额计入基层工作经历，合同与社保记录齐全。无任何职业资格证书，软考/会计/法律职业资格等硬门槛岗位一律不可报。户籍为内蒙古赤峰市敖汉旗（农村），不在大连：限大连市/辽宁省户籍的岗位不可报，限内蒙古/赤峰/敖汉旗户籍的岗位可报。农村户籍与城镇户籍在报考中无差别，只看行政区划；目标城市仍为大连，读大连岗位表。",
   "party_member": false,
+  "pending_major_keywords": [
+    "计算机",
+    "管理科学与工程",
+    "信息管理",
+    "管理学"
+  ],
   "target_region": "大连",
   "treat_adjacent_major_as_pending": true,
   "work_years": 7

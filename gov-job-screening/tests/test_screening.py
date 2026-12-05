@@ -94,7 +94,8 @@ TYPE_CASES = [
     ("大连市科技馆（大连市青少年科技教育中心）", "综合部工作人员", "残联与群团"),
     ("中共大连市甘井子区委党校", "综合事务部工作人员", "党校与档案"),
     ("大连新闻传媒集团", "新闻采编工作人员一", "宣传文化体育"),
-    ("大连市财政局", "综合管理岗", "机关综合管理"),
+    ("大连市财政局", "综合管理岗", "财政税务与审计"),
+    ("大连市沙河口区城市更新事务中心", "综合工作人员", "住建与不动产"),
     ("某不认识的单位", "某岗位", "其他"),
 ]
 
@@ -148,6 +149,33 @@ def main():
     ok = got == "可报" and "会计" in why
     print(f"{'✅' if ok else '❌'} 持初级会计→会计证书岗可报｜期望 可报 得到 {got}｜{why}")
     bad += 0 if ok else 1
+
+    # 专业口径跟着画像走：金融学画像遇到“计算机类”是专业不符，不能沿用信管画像那套待确认
+    p_fin = dict(PROFILE, name="示例金融学考生", majors=["金融学"], major_categories=["金融学类"],
+                 pending_major_keywords=["金融", "经济学", "财经", "会计"],
+                 treat_adjacent_major_as_pending=False, adjacent_major_categories=[])
+    for name, r, want, kw in [
+        ("金融学+事业编计算机类→不可报", rec(专业="本科：计算机类；研究生：计算机科学与技术类"),
+         "不可报", "专业不符"),
+        ("金融学+省考计算机类→不可报", rec(渠道="省考", 专业="本科：计算机科学与技术、网络工程"),
+         "不可报", "专业不符"),
+        ("金融学+事业编经济学类→待确认", rec(专业="本科：经济学类"), "待确认", "经济学"),
+        ("金融学+岗位要金融学→可报", rec(专业="本科：金融学"), "可报", "专业"),
+    ]:
+        got, why = judge(r, p_fin, "2026", "2026-02-01")
+        ok = got == want and kw in why
+        print(f"{'✅' if ok else '❌'} {name}｜期望 {want} 得到 {got}｜{why}")
+        bad += 0 if ok else 1
+        total += 1
+
+    # 渠道口径：同一行（信管画像 + 计算机类）省考按目录硬判，事业编才留待确认
+    p_kw = dict(PROFILE, treat_adjacent_major_as_pending=False, adjacent_major_categories=[])
+    got_s, _ = judge(rec(渠道="省考", 专业="本科：计算机类"), p_kw, "2026", "2026-02-01")
+    got_y, _ = judge(rec(渠道="事业单位", 专业="本科：计算机类"), p_kw, "2026", "2026-02-01")
+    ok = got_s == "不可报" and got_y == "待确认"
+    print(f"{'✅' if ok else '❌'} 同一专业按渠道分流｜省考 {got_s} / 事业编 {got_y}")
+    bad += 0 if ok else 1
+    total += 1
 
     for unit, post, want in TYPE_CASES:
         got = position_type(unit, post)
