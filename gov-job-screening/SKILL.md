@@ -28,7 +28,7 @@ description: 按考生画像筛选辽宁省公务员考试（省考）、参照�
 **登记流程（register）**，不要自己编，也不要一次问十个问题：
 
 1. 先 `python3 scripts/profile_register.py --list` 看这个人是否已登记；已登记就直接用，要改则加 `--force`。
-2. 用 `python3 scripts/profile_register.py --template` 拿问题清单，然后**用 `interaction_ask` 一次性问 4 个以内最关键的问题**，剩下的（如证书、是否接受郊县乡镇）用默认值并在结果里说明默认了什么。必问的是：出生年月日、学历+学位+是否全日制、专业全称（照毕业证）、是否党员、工作年限、户籍、目标城市。
+2. 用 `python3 scripts/profile_register.py --template` 拿问题清单，然后**用 `interaction_ask` 一次性问 4 个以内最关键的问题**，剩下的（如证书、是否接受远郊区县）用默认值并在结果里说明默认了什么。必问的是：出生年月日、学历+学位+是否全日制、专业全称（照毕业证）、是否党员、工作年限、户籍、目标城市。
 3. 拿到答案后一次写入：
    ```bash
    python3 scripts/profile_register.py --save --name 张三 --relation 同事 \
@@ -76,7 +76,7 @@ python3 scripts/audit_positions.py --book "$OUT/可报岗位清单.xlsx"
 
 - 年龄按 `--as-of` 基准日算实岁（默认 `YYYY-02-01`，即报名期）。公告写明基准日（如“截至 1 月 30 日未满 31 周岁”）时必须传该日期，否则临界岗位会误判。
 - 每次筛选会写一份 `<out>.meta.json`（年度、渠道、基准日、生成时间、来源文件），`build_report.py` 会把它变成表里的“数据来源与生成时间”，保证半年后能复现。
-- 改完判据先跑 `python3 tests/test_screening.py`（54 例，覆盖备注、户籍、专业“类”写法、年龄临界、乡镇排除、定向/硬证书、工作经历领域、行级地域过滤、`.xls` 两行表头、已排除子表、岗位类型归组）；改审计词表再跑 `python3 tests/test_audit.py`（12 例，确认闸门拦得住漏判且不误报“无限制”）；改登记流程再跑 `python3 tests/test_profile_register.py`；有失败就先修测试，不要直接出表。
+- 改完判据先跑 `python3 tests/test_screening.py`（66 例，覆盖备注、户籍、专业“类”写法、年龄临界、整区县排除与老口径乡镇排除、定向/硬证书、工作经历领域、行级地域过滤、`.xls` 两行表头、已排除子表、岗位类型归组）；改审计词表再跑 `python3 tests/test_audit.py`（12 例，确认闸门拦得住漏判且不误报“无限制”）；改登记流程再跑 `python3 tests/test_profile_register.py`；有失败就先修测试，不要直接出表。
 - `--profile` 既接受文件路径，也接受人名：`--profile 张三` 会按登记表解析到 `references/profiles/pN.json`，找不到会报错而不是默默用本人画像。
 
 判定口径（应届、定向、党员、年龄、学历学位、专业、工作经历、地域、证书）见 `references/screening-rules.md`。改规则只改脚本里的 `judge()`，不要每次手写筛选逻辑。
@@ -144,5 +144,6 @@ python3 scripts/audit_positions.py --book "$OUT/可报岗位清单.xlsx" --inspe
 - 同一岗位可能在“汇总表”重复出现，去重按 单位+岗位+人数。
 - **门槛词要按公告原文的写法建，不要按你以为的写法建**：退役士兵定向岗原文是“从本市应征入伍且服满 2 年义务兵役，20XX 年退出现役”，全句没有“退役”二字——只匹配“退役”会整批漏判（2026 大连一次漏掉 19 条）。建词表时把同义说法列全（应征入伍 / 义务兵役 / 退出现役 / 服役期满 / 退役士兵），再用审计闸门交叉验证。
 - **别按文件名过滤城市**：省考 ZIP 里法院、检察院、监狱戒毒、公安、省直是独立文件，文件名不带城市名；只读“文件名含大连”的会整表漏掉一整套岗位。判地域要落到行上（单位/层级/系统）。
+- **远郊是整区县排除，不是只排乡镇**：`exclude_districts` 命中就不可报（市直区直一起排），“城区单位可以坐车去”这个假设只在没有地铁、单程百公里的地方站不住。改档位只动 profile 名单，别改 `judge()`；同时保留 `excluded_area_keywords`+`exclude_township` 的老口径供别的画像使用，两者是 if/elif 关系，别写成并列。
 - **相邻专业类别一刀切判死**：只有“计算机类”有 `accept_uncertain_major` 宽限，电子信息类/自动化类/数学类/统计学类默认直接判“专业不符”。要留待确认就把 `treat_adjacent_major_as_pending` 打开并配 `adjacent_major_categories`；代价是待确认条数上升，适合“宁可多打几个电话”的人。
 - **审计有 CRITICAL 就不许交付**（`audit_positions.py` 退出码非 0）。回修词表、重跑、再审计，循环到零命中；“上次也是这么判的”不构成放过理由。

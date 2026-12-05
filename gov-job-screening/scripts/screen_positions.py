@@ -349,8 +349,13 @@ def judge(rec, p, year, as_of=None):
     if any(k in other for k in KW_SCHOOL_TEACHER):
         reasons.append("要求教师资格证")
     # 地域
-    loc = rec["单位"] + " " + rec["层级"]
-    if "长海" in loc:
+    loc = f"{rec['单位']} {rec['层级']} {rec.get('系统', '')}"
+    # 整区县排除：通勤成本是硬约束，不是"能报就值得报"。名单里的区县（长海、庄河、瓦房店、
+    # 长兴岛、普兰店、金普/金州）连市直区直一起排，不再区分城区与乡镇。
+    hit_dist = next((d for d in (p.get("exclude_districts") or []) if d and d in loc), "")
+    if hit_dist:
+        reasons.append(f"远郊区县（{hit_dist}，已排除）")
+    elif "长海" in loc:      # 老画像没有 exclude_districts 时，仍按"长海全排"的原规则走
         reasons.append("长海县（海岛县，已排除）")
     elif any(k in loc for k in p["excluded_area_keywords"]) and p.get("exclude_township"):
         if re.search(r"乡|镇|街道", loc):
