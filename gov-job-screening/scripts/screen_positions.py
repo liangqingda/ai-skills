@@ -22,6 +22,11 @@ KW_SCHOOL_TEACHER = ("教师资格",)                       # 教师岗硬门槛
 # 大连的区县名单（长的排前面，避免“金普新区”被“金州”抢先命中）
 DALIAN_DISTRICTS = ("长兴岛", "金普新区", "高新园区", "花园口", "旅顺口", "甘井子",
                     "沙河口", "西岗", "中山", "金州", "普兰店", "瓦房店", "庄河", "长海")
+# 省级行政区（长的排前面），用于从岗位原文里拆“限 XX 户籍”
+PROVINCES = ("内蒙古", "黑龙江", "辽宁", "吉林", "河北", "山西", "山东", "河南", "江苏",
+             "浙江", "安徽", "福建", "江西", "湖北", "湖南", "广东", "广西", "海南",
+             "四川", "贵州", "云南", "西藏", "陕西", "甘肃", "青海", "宁夏", "新疆",
+             "北京", "天津", "上海", "重庆")
 # 画像 certificates 里可能持有的证书类别；岗位原文出现该词、且画像有同类证书，就算已满足
 CERT_HINTS = ("会计", "审计", "统计", "经济", "法律职业资格", "教师资格")
 RE_YINGJIE = re.compile(r"应届|非在职|未落实工作")
@@ -312,38 +317,63 @@ def judge(rec, p, year, as_of=None):
     if RE_DINGXIANG.search(other):
         reasons.append("定向岗（限项目人员/退役士兵）")
     # 户籍：先看“不限户籍”，再看本人户籍落在哪一级（省 / 市 / 区县）。
-    # 只认“户籍”三个字不够：户籍在大连甘井子区的人，报“限大连市户籍”可报，
-    # 报“限中山区户籍”不可报，报“限本区户籍”要看岗位单位在哪个区——三种结论不一样。
+    # 只认“户籍”三个字不够：岗位写的行政区划要逐级拆开（省 / 市 / 区县），
+    # 再和本人户籍逐级比。“本市”“本地”指招考所在市（target_region），不是本人户籍所在市——
+    # 户籍在赤峰的人报大连岗，写“限本市户籍”就是不符，不能默认当成已满足。
     if "户籍" in other and not re.search(r"不限户籍|户籍[^。；]{0,6}不限", other):
-        hh = f"{p.get('household', '')} {p.get('household_district', '')}"
-        my_dist = next((d for d in DALIAN_DISTRICTS if d in hh), "")
-        if re.search(r"辽宁|全省", other) and "大连" not in other:
-            good.append("限辽宁省户籍（已满足）")
-        elif re.search(r"大连|本市|本地", other) and not re.search(r"限[^。；]{0,10}(区|县)户籍", other):
-            good.append("限本地户籍（已满足）")
-        else:
-            # 岗位限定到区县：先看是不是“本区/本县”（指岗位所在区县），再看写死的区县名
-            post_loc = f"{rec['单位']} {rec['岗位']}"
-            if re.search(r"限本(区|县|市)户籍", other):
-                want = next((d for d in DALIAN_DISTRICTS if d in post_loc), "")
-                if not want:
-                    unsure.append("限本区县户籍，岗位所在区县未写明，需核对")
-                elif not my_dist:
-                    unsure.append(f"限本区县户籍（岗位在{want}），需补本人户籍区县")
-                elif my_dist == want:
-                    good.append(f"限本区县户籍（本人{my_dist}户籍）")
-                else:
-                    reasons.append(f"限本区县户籍（岗位在{want}，本人{my_dist}）")
+        home = p.get("household", "") or ""
+        hp = (p.get("household_province") or "").strip()
+        hc = (p.get("household_city") or "").strip()
+        hd = (p.get("household_district") or "").strip()
+        target_city = (p.get("target_region") or "大连").replace("市", "")
+        post_loc = f"{rec['单位']} {rec['岗位']}"
+        want_prov = next((x for x in PROVINCES if x in other), "")
+        # 剥掉省名再抓市名，避免“辽宁省大连市”被吃成“宁省大连”
+        stripped = other
+        for pr in PROVINCES:
+            stripped = stripped.replace(pr + "省", "").replace(pr, "")
+        # 去掉“户籍/限”和“自治区”这类虚词再抓地名，否则会把“限”或“自治区”吃进地名里
+        body = stripped.replace("户籍", "").replace("限", "")
+        for t in ("自治区", "自治州", "自治县"):
+            body = body.replace(t, "")
+        m_city = re.search(r"([\u4e00-\u9fa5]{2,4})市", body)
+        want_city = m_city.group(1) if m_city else ""
+        if not want_city and re.search(r"本市|本地", other):
+            want_city = target_city
+        if not want_city and target_city and target_city in other:
+            want_city = target_city
+        m_dist = re.search(r"([\u4e00-\u9fa5]{2,5}(?:区|县|旗))", body)
+        want_dist = next((d for d in DALIAN_DISTRICTS if d in body), "")
+        if not want_dist and m_dist:
+            want_dist = m_dist.group(1)
+        if re.search(r"限本(区|县|旗)户籍", other):
+            # “本区”指岗位所在区县，不是本人户籍区县
+            want_dist = next((d for d in DALIAN_DISTRICTS if d in post_loc), "")
+            if not want_dist:
+                unsure.append("限本区县户籍，岗位所在区县未写明，需核对")
+            elif not hd:
+                unsure.append(f"限本区县户籍（岗位在{want_dist}），需补本人户籍区县")
+            elif hd == want_dist:
+                good.append(f"限本区县户籍（本人{hd}户籍）")
             else:
-                want = next((d for d in DALIAN_DISTRICTS if d in other), "")
-                if not want:
-                    unsure.append("限户籍，需核对范围")
-                elif not my_dist:
-                    unsure.append(f"限{want}户籍，需补本人户籍区县")
-                elif my_dist == want:
-                    good.append(f"限{want}户籍（本人户籍在此）")
-                else:
-                    reasons.append(f"限{want}户籍（本人{my_dist}户籍）")
+                reasons.append(f"限本区县户籍（岗位在{want_dist}，本人{hd}）")
+        elif want_dist and not hd:
+            unsure.append(f"限{want_dist}户籍，需补本人户籍区县")
+        elif not (want_prov or want_city or want_dist):
+            unsure.append("限户籍，需核对范围")
+        else:
+            blocked = []
+            if want_prov and not (want_prov in hp or want_prov in home):
+                blocked.append(f"{want_prov}户籍")
+            if want_city and not (want_city in hc or want_city in home):
+                blocked.append(f"{want_city}市户籍")
+            if want_dist and not (want_dist in hd or (hd and hd in want_dist)):
+                blocked.append(f"{want_dist}户籍")
+            if blocked:
+                reasons.append(f"限{'/'.join(blocked)}（本人户籍：{home}）")
+            else:
+                ok_scope = "/".join(x for x in (want_prov, want_city, want_dist) if x)
+                good.append(f"限{ok_scope}户籍（本人户籍在此）")
     # 党员
     if not p["party_member"] and re.search(r"中共党员|党员", other):
         reasons.append("要求党员")
