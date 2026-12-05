@@ -27,6 +27,7 @@ RE_DINGXIANG = re.compile(
 # 硬门槛证书/资历：画像是"证书为零"的普通考生，命中即视为不可报（不是待确认）
 RE_HARD_CERT = re.compile(
     r"残疾人证|残疾等级|一级运动员|二级运动员|运动健将|海船船员|渔业船员"
+    r"|船员资格|船员证|船员适任"
     r"|法律职业资格|执业医师|执业助理医师|注册会计师|注册建筑师|注册测绘师"
     r"|计算机技术与软件专业技术资格|软考|执教|教练员资格")
 RE_AGE = re.compile(r"(\d{2})\s*周岁")
@@ -291,7 +292,7 @@ def judge(rec, p, year, as_of=None):
     if "限女性" in other:
         reasons.append("限女性")
     if note and re.search(r"驻岛|海岛|值班|出差|体能|视力|身高|夜间|加班|经常", note):
-        unsure.append(f"备注有附加要求：{note[:24]}")
+        unsure.append(f"备注有附加要求：{note[:24]}（需本人确认能否接受）")
     # 专业
     mt = major_txt.strip()
     if mt in ("", "不限", "无限制", "专业不限") or RE_MAJOR_UNLIMITED.match(mt):
