@@ -146,6 +146,70 @@ def build_type_sheet(wb, rows):
 
 
 
+PHONE_HEAD = ["优先级", "年度", "渠道", "单位", "岗位", "人数", "竞争度", "待核实项",
+              "开口第一句", "联系人", "电话", "追问三句（每条都问）", "核实结果（回填）", "结论（回填）"]
+ASK_FOLLOWUP = ("①初审看毕业证上的专业名，还是看专业目录归类？"
+                "②如果目录里归到计算机类，需要学校开证明吗？"
+                "③其他条件里的经历/证书，报名时就必须有，还是可以入职前取得？")
+
+
+def phone_question(items: str) -> str:
+    """按待核实项生成开口话术：问什么由这一行缺什么决定，不给泛泛的一句"""
+    qs = []
+    if re.search(r"计算机类|专业归类", items):
+        qs.append("我本科是信息管理与信息系统（管理科学与工程类），岗位专业写的是“计算机类”，"
+                  "我这个专业能否通过资格初审？")
+    if re.search(r"相关工作经历", items):
+        qs.append("岗位要求“2年及以上相关工作经历”，我做的是信息系统开发，"
+                  "这段经历算不算“相关”？")
+    if re.search(r"备注", items):
+        qs.append("岗位备注里的附加要求（见待核实项），是硬性条件还是建议？")
+    if re.search(r"证书|资格", items):
+        qs.append("要求的证书是报名时必须已有，还是入职前取得即可？")
+    return "；".join(qs) or "按“待核实项”逐条确认"
+
+
+def build_phone_sheet(wb, rows):
+    """电话核实清单：把待确认项变成能照着打的表，打完直接回填结论"""
+    sel = [r for r in rows if r.get("判定") == "待确认"]
+    ws = wb.create_sheet("电话核实清单")
+    ws.append(PHONE_HEAD)
+    if not sel:
+        ws.append(["—", "—", "—", "—", "暂无待确认岗位", "", "", "", "", "", "", "", "", ""])
+        style_table(ws, [8, 7, 10, 34, 24, 6, 10, 40, 46, 12, 16, 46, 30, 12])
+        return ws
+
+    latest = max(str(r.get("年度")) for r in sel)
+
+    def prio(r):
+        y, ch = str(r.get("年度")), r.get("渠道", "")
+        if y == latest and ch == "省考":
+            return 1
+        if y == latest:
+            return 2
+        return 3
+
+    sel.sort(key=lambda r: (prio(r), -int(r.get("人数") or 0), str(r.get("单位"))))
+
+    for r in sel:
+        contact = str(r.get("联系电话") or "").replace("|", "\n")
+        parts = [p.strip() for p in re.split(r"[\n｜]", contact) if p.strip()]
+        name = parts[0] if parts else "（岗位表未给）"
+        phone = next((p for p in parts[1:] if re.search(r"\d{3,}", p)), "（岗位表未给）")
+        # 省考岗位表本来就没有联系电话列，写"未给"等于交一张打不通的表
+        if phone == "（岗位表未给）" and r.get("渠道") == "省考":
+            name = "招录单位人事科"
+            phone = "省考表不含电话：拨招录单位人事科，或用公告里的咨询电话"
+        items = str(r.get("说明") or "")
+        ws.append(["P" + str(prio(r)), str(r.get("年度")), r.get("渠道", ""), r.get("单位", ""),
+                   r.get("岗位", ""), r.get("人数", ""), r.get("竞争度", ""), items,
+                   phone_question(items), name, phone, ASK_FOLLOWUP, "", ""])
+
+    style_table(ws, [8, 7, 10, 34, 24, 6, 10, 40, 46, 12, 18, 46, 30, 12])
+    ws.freeze_panes = "D2"
+    return ws
+
+
 def load(paths):
     rows = []
     for p in paths:
@@ -200,6 +264,9 @@ def main():
             ws.append([entry_of(r) if h == "报名入口" else r.get(h, "") for h in HEAD])
         style_table(ws, WIDTH)
         counts[verdict] = len(sel)
+
+    # 电话核实清单：待确认项按优先级排好，配上联系人与话术，打完回填
+    build_phone_sheet(wb, rows)
 
     # 报名入口与时间（按 年度 × 渠道）
     ws = wb.create_sheet("报名入口与时间")

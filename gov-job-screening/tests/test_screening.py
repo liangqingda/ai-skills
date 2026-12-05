@@ -9,7 +9,7 @@ import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
 from screen_positions import judge, age_at  # noqa: E402
-from build_report import position_type  # noqa: E402
+from build_report import position_type, phone_question, build_phone_sheet  # noqa: E402
 
 PROFILE = json.load(open(os.path.join(HERE, "..", "references", "profile.json"), encoding="utf-8"))
 
@@ -94,7 +94,39 @@ def main():
         print(f"{'✅' if ok else '❌'} 类型归组 {unit[:14]}·{post[:10]}｜期望 {want} 得到 {got}")
         bad += 0 if ok else 1
 
-    print(f"\n共 {len(CASES) + len(TYPE_CASES)} 例，失败 {bad} 例")
+    # 电话核实清单：话术要按待核实项生成，不能所有行都给同一句
+    for items, kw in [("①计算机类岗，需电话确认专业归类", "计算机类"),
+                      ("①只写“相关工作经历”，需确认是否认本人的行业经历", "相关"),
+                      ("①备注有附加要求：需要24小时值班（需本人确认能否接受）", "备注")]:
+        q = phone_question(items)
+        ok = kw in q
+        print(f"{'✅' if ok else '❌'} 话术生成 {items[:12]}｜命中 {kw}")
+        bad += 0 if ok else 1
+
+    import openpyxl
+    wb = openpyxl.Workbook()
+    wb.active.title = "可报岗位"
+    build_phone_sheet(wb, [
+        rec(单位="某省考单位", 岗位="甲岗", 判定="待确认", 年度="2026", 渠道="省考", 人数="2",
+            说明="①计算机类岗，需电话确认专业归类", 联系电话="张三\n0411-12345678"),
+        rec(单位="某事业编单位", 岗位="乙岗", 判定="待确认", 年度="2026", 渠道="事业单位", 人数="1",
+            说明="①只写“相关工作经历”", 联系电话="李四 0411-87654321"),
+        rec(单位="上一年单位", 岗位="丙岗", 判定="待确认", 年度="2025", 渠道="省考", 人数="1",
+            说明="①计算机类岗，需电话确认专业归类", 联系电话="王五\n0411-1"),
+        rec(单位="不该出现的单位", 岗位="丁岗", 判定="可报", 年度="2026", 渠道="省考", 人数="1"),
+    ])
+    ws = wb["电话核实清单"]
+    data = list(ws.iter_rows(min_row=2, values_only=True))
+    got_prios = [r[0] for r in data]
+    got_units = [r[3] for r in data]
+    ok = got_prios == ["P1", "P2", "P3"] and "不该出现的单位" not in got_units
+    print(f"{'✅' if ok else '❌'} 电话清单排序/过滤｜{got_prios} {got_units}")
+    bad += 0 if ok else 1
+    ok = data[0][9] == "张三" and "0411-12345678" in str(data[0][10])
+    print(f"{'✅' if ok else '❌'} 联系人/电话拆分｜{data[0][9]} / {data[0][10]}")
+    bad += 0 if ok else 1
+
+    print(f"\n共 {len(CASES) + len(TYPE_CASES) + 5} 例，失败 {bad} 例")
     sys.exit(1 if bad else 0)
 
 
