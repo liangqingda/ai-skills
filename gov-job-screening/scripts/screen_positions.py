@@ -32,6 +32,12 @@ RE_HARD_CERT = re.compile(
     r"|计算机技术与软件专业技术资格|软考|执教|教练员资格")
 RE_AGE = re.compile(r"(\d{2})\s*周岁")
 RE_EXP = re.compile(r"(\d+)\s*年(?:及)?以上")
+# 工作经历里的"领域限定"：只比年数会把"2 年信访接待经历"判成"你有 6 年就够"。
+# 去掉通用措辞后若仍有实义词，说明限定在某个行业/岗位上；画像没这类经历就不能报。
+RE_EXP_NOISE = re.compile(
+    r"具有|具备|须|需|应|累计|连续|从事|以上|以下|相关工作|工作经历|工作|经历|"
+    r"相关|基层|专业|的人员|人员|的|地|市级|省级|国家|有关|行政|部门|批准|"
+    r"或|及|、|，|。|；|,|\.|\(|\)|（|）|\d+|年|个|月|以|上|等")
 RE_CERT = re.compile(r"资格证|执业|职称|证书")
 RE_MAJOR_UNLIMITED = re.compile(r"^(不限|无限制|专业不限)")
 
@@ -227,6 +233,13 @@ def age_at(birth: str, ref: str) -> int:
     return r.year - b.year - ((r.month, r.day) < (b.month, b.day))
 
 
+def exp_domain(text: str) -> str:
+    """剥掉年数与通用措辞，返回工作经历里真正限定的领域词；空串表示"通用经历"。"""
+    core = re.sub(r"经[^，。；]{0,18}?批准的", "", text or "")
+    core = RE_EXP_NOISE.sub("", core)
+    return re.sub(r"[^\u4e00-\u9fa5]", "", core)
+
+
 def judge(rec, p, year, as_of=None):
     reasons, unsure, good = [], [], []
     note = rec.get("备注", "")
@@ -265,12 +278,20 @@ def judge(rec, p, year, as_of=None):
         if limit <= 45 and age > limit:
             reasons.append(f"年龄限{limit}周岁（按{as_of}已{age}岁）")
             break
-    # 工作经历
-    for m in RE_EXP.finditer(rec["工作经历"] + " " + other):
+    # 工作经历：先看年数，再看领域限定
+    exp_txt = (rec["工作经历"] or "").strip()
+    for m in RE_EXP.finditer(exp_txt + " " + other):
         need = int(m.group(1))
         if need > p["work_years"]:
             reasons.append(f"要求{need}年工作经历")
             break
+    if exp_txt and exp_txt not in ("不限", "无限制", "-", "无"):
+        core = exp_domain(exp_txt)
+        allowed = p.get("experience_domains") or []
+        if core and not any(a and a in core for a in allowed):
+            reasons.append(f"要求“{core[:14]}”领域经历（画像无该领域经历）")
+        elif not core and "相关" in exp_txt:
+            unsure.append("只写“相关工作经历”，需确认是否认本人的行业经历")
     # 教师资格
     if any(k in other for k in KW_SCHOOL_TEACHER):
         reasons.append("要求教师资格证")

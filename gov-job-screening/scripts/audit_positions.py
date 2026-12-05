@@ -36,6 +36,12 @@ FORCE_WORDS = ["须", "必须", "限", "具有", "持有", "取得", "要求", "
 # 可报行的说明必须能说出"为什么可报"；只说结论不说依据的，一律打回
 GOOD_REASONS = ("专业命中", "专业不限", "条件全部满足", "本地户籍", "郊县城区单位")
 
+# 工作经历领域限定的独立判据：与 screen_positions.RE_EXP_NOISE 不同实现，
+# 只保留"通用经历"以外的实义词——判可报却挑出领域词，说明又漏了领域限定
+EXP_STRIP = re.compile(
+    r"[\d零一二三四五六七八九十]+\s*年|以上|以下|工作经历|相关工作|工作|经历|具有|具备|"
+    r"累计|连续|从事|基层|人员|的|或|及|、|，|。|；|,|\.|\(|\)|（|）")
+
 
 def load_rows(path):
     """读所有含『判定』列的清单子表，返回 [(子表名, 行字典)]"""
@@ -86,6 +92,14 @@ def audit(rows):
                 critical.append(f"{label}｜判可报但『说明』为空，无法核对依据")
             elif not any(k in why for k in GOOD_REASONS):
                 critical.append(f"{label}｜判可报但说明未给出正向依据：{why}")
+
+        # C3 判可报，但工作经历限定了领域 → 必须核实本人确有此领域经历
+        if verdict == "可报":
+            exp = (row.get("工作经历") or "").strip()
+            if exp and exp not in ("不限", "无限制", "-", "无"):
+                core = re.sub(r"[^\u4e00-\u9fa5]", "", EXP_STRIP.sub("", exp))
+                if re.search(r"[\u4e00-\u9fa5]{2,}", core):
+                    critical.append(f"{label}｜判可报但工作经历限定在『{core[:12]}』，需先核实本人具备该领域经历")
 
         # W1 可报但条件里含强制词 → 人工确认真能满足（如"限男性"本人是男性就满足）
         if verdict == "可报":
