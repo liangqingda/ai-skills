@@ -19,6 +19,9 @@ import argparse, datetime, json, os, re, sys, tempfile, zipfile, io
 
 # ---- 判定关键词集中在此，人工维护只改这里 ----
 KW_SCHOOL_TEACHER = ("教师资格",)                       # 教师岗硬门槛
+# 大连的区县名单（长的排前面，避免“金普新区”被“金州”抢先命中）
+DALIAN_DISTRICTS = ("长兴岛", "金普新区", "高新园区", "花园口", "旅顺口", "甘井子",
+                    "沙河口", "西岗", "中山", "金州", "普兰店", "瓦房店", "庄河", "长海")
 # 画像 certificates 里可能持有的证书类别；岗位原文出现该词、且画像有同类证书，就算已满足
 CERT_HINTS = ("会计", "审计", "统计", "经济", "法律职业资格", "教师资格")
 RE_YINGJIE = re.compile(r"应届|非在职|未落实工作")
@@ -308,14 +311,39 @@ def judge(rec, p, year, as_of=None):
         reasons.append("限应届")
     if RE_DINGXIANG.search(other):
         reasons.append("定向岗（限项目人员/退役士兵）")
-    # 户籍：先看"不限户籍"，再看本地（大连/辽宁）视为满足，最后才判区县限制
+    # 户籍：先看“不限户籍”，再看本人户籍落在哪一级（省 / 市 / 区县）。
+    # 只认“户籍”三个字不够：户籍在大连甘井子区的人，报“限大连市户籍”可报，
+    # 报“限中山区户籍”不可报，报“限本区户籍”要看岗位单位在哪个区——三种结论不一样。
     if "户籍" in other and not re.search(r"不限户籍|户籍[^。；]{0,6}不限", other):
-        if re.search(r"大连|本市|本地|辽宁", other):
+        hh = f"{p.get('household', '')} {p.get('household_district', '')}"
+        my_dist = next((d for d in DALIAN_DISTRICTS if d in hh), "")
+        if re.search(r"辽宁|全省", other) and "大连" not in other:
+            good.append("限辽宁省户籍（已满足）")
+        elif re.search(r"大连|本市|本地", other) and not re.search(r"限[^。；]{0,10}(区|县)户籍", other):
             good.append("限本地户籍（已满足）")
-        elif any(k in other for k in p["excluded_area_keywords"]) or re.search(r"限[^。；]{0,8}(县|区)户籍", other):
-            reasons.append("限指定地区户籍")
         else:
-            unsure.append("限户籍，需核对范围")
+            # 岗位限定到区县：先看是不是“本区/本县”（指岗位所在区县），再看写死的区县名
+            post_loc = f"{rec['单位']} {rec['岗位']}"
+            if re.search(r"限本(区|县|市)户籍", other):
+                want = next((d for d in DALIAN_DISTRICTS if d in post_loc), "")
+                if not want:
+                    unsure.append("限本区县户籍，岗位所在区县未写明，需核对")
+                elif not my_dist:
+                    unsure.append(f"限本区县户籍（岗位在{want}），需补本人户籍区县")
+                elif my_dist == want:
+                    good.append(f"限本区县户籍（本人{my_dist}户籍）")
+                else:
+                    reasons.append(f"限本区县户籍（岗位在{want}，本人{my_dist}）")
+            else:
+                want = next((d for d in DALIAN_DISTRICTS if d in other), "")
+                if not want:
+                    unsure.append("限户籍，需核对范围")
+                elif not my_dist:
+                    unsure.append(f"限{want}户籍，需补本人户籍区县")
+                elif my_dist == want:
+                    good.append(f"限{want}户籍（本人户籍在此）")
+                else:
+                    reasons.append(f"限{want}户籍（本人{my_dist}户籍）")
     # 党员
     if not p["party_member"] and re.search(r"中共党员|党员", other):
         reasons.append("要求党员")
