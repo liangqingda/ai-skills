@@ -1,0 +1,39 @@
+{
+  "major_categories": [
+    "金融学类"
+  ],
+  "excluded_area_keywords": [
+    "长海",
+    "瓦房店",
+    "庄河",
+    "普兰店"
+  ],
+  "exclude_township": true,
+  "certificates": [],
+  "accept_uncertain_major": true,
+  "has_continuous_social_insurance": true,
+  "birth": "2001-06-24",
+  "education_level": "本科",
+  "degree": "学士",
+  "full_time": true,
+  "majors": [
+    "金融学"
+  ],
+  "party_member": false,
+  "gender": "女",
+  "work_years": 3,
+  "household": "大连",
+  "target_region": "大连",
+  "exclude_districts": [
+    "长海",
+    "庄河",
+    "瓦房店",
+    "长兴岛",
+    "普兰店",
+    "金普",
+    "金州"
+  ],
+  "notes": "工作年限实际自述 3-5 年，登记按区间下限 3 年保守计，待补具体入职年月后可上调。共青团员按群众口径（party_member=false）。排除区县与乡镇街道沿用本人偏好，若本人有异议需改。未填证书，资格证类岗位只记待确认。",
+  "name": "王姝涵",
+  "updated": "2026-12-05"
+}

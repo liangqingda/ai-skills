@@ -14,6 +14,16 @@
       "file": "references/profile.json",
       "relation": "本人",
       "updated": "2026-12-03"
+    },
+    {
+      "name": "王姝涵",
+      "aliases": [
+        "老婆",
+        "媳妇"
+      ],
+      "file": "references/profiles/p2.json",
+      "relation": "妻子",
+      "updated": "2026-12-05"
     }
   ]
 }
