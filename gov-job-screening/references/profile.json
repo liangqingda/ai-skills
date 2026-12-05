@@ -1,24 +1,59 @@
 {
-  "name": "梁青达",
-  "birth": "1998-01-27",
-  "education_level": "本科",
-  "degree": "学士",
-  "full_time": true,
-  "majors": ["信息管理与信息系统"],
-  "major_categories": ["管理科学与工程类"],
-  "party_member": false,
-  "gender": "男",
-  "work_years": 8,
-  "experience_domains": ["软件", "信息系统", "信息化", "前端", "互联网", "程序"],
-  "has_continuous_social_insurance": true,
-  "certificates": [],
-  "household": "大连",
-  "target_region": "大连",
-  "excluded_area_keywords": ["长海", "瓦房店", "庄河", "普兰店"],
-  "exclude_township": true,
-  "exclude_districts": ["长海", "庄河", "瓦房店", "长兴岛", "普兰店", "金普", "金州"],
   "accept_uncertain_major": true,
+  "adjacent_major_categories": [
+    "计算机类",
+    "电子信息类",
+    "自动化类",
+    "数学类",
+    "统计学类"
+  ],
+  "birth": "1998-01-27",
+  "certificates": [],
+  "degree": "学士",
+  "education_level": "本科",
+  "exclude_districts": [
+    "长海",
+    "庄河",
+    "瓦房店",
+    "长兴岛",
+    "普兰店",
+    "金普",
+    "金州"
+  ],
+  "exclude_township": true,
+  "excluded_area_keywords": [
+    "长海",
+    "瓦房店",
+    "庄河",
+    "普兰店"
+  ],
+  "experience_domains": [
+    "软件",
+    "信息系统",
+    "信息化",
+    "前端",
+    "互联网",
+    "程序"
+  ],
+  "full_time": true,
+  "gender": "男",
+  "grassroots_proof": [
+    "劳动合同",
+    "社保记录"
+  ],
+  "grassroots_work_years": 8,
+  "has_continuous_social_insurance": true,
+  "household": "大连",
+  "major_categories": [
+    "管理科学与工程类"
+  ],
+  "majors": [
+    "信息管理与信息系统"
+  ],
+  "name": "梁青达",
+  "notes": "exclude_districts 是整区县排除：名单内的区县不分城区乡镇，市直区直一起排；旅顺口区（约45公里、有地铁12号线）不在名单内，仍可报。excluded_area_keywords + exclude_township 是老口径，只排这些区县的乡镇街道，仅在 exclude_districts 未命中时生效。treat_adjacent_major_as_pending 打开后，相邻专业类（电子信息类/数学类等）不再直接判“专业不符”，改为记待确认；代价是待确认条数上升。 grassroots_work_years 与 work_years 相同（6 年前端均为企业工作，按公告口径计入基层工作经历）。",
+  "party_member": false,
+  "target_region": "大连",
   "treat_adjacent_major_as_pending": false,
-  "adjacent_major_categories": ["计算机类", "电子信息类", "自动化类", "数学类", "统计学类"],
-  "notes": "exclude_districts 是整区县排除：名单内的区县不分城区乡镇，市直区直一起排；旅顺口区（约45公里、有地铁12号线）不在名单内，仍可报。excluded_area_keywords + exclude_township 是老口径，只排这些区县的乡镇街道，仅在 exclude_districts 未命中时生效。treat_adjacent_major_as_pending 打开后，相邻专业类（电子信息类/数学类等）不再直接判“专业不符”，改为记待确认；代价是待确认条数上升。"
+  "work_years": 8
 }

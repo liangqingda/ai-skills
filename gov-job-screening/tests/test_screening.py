@@ -63,6 +63,10 @@ CASES = [
     ("市级以上新闻机构采编经历→不可报",
      rec(工作经历="具有2年及以上经国家有关行政部门批准的市级以上新闻机构新闻采编工作经历"), "不可报", "新闻采编"),
     ("只写“相关工作经历”→待确认", rec(工作经历="具有2年及以上相关工作经历"), "待确认", "相关"),
+    # 基层工作经历：与总年限分开比对（私企经历按公告口径计入基层，见 screening-rules）
+    ("2年及以上基层工作经历（画像8年）→可报", rec(工作经历="具有2年及以上基层工作经历"), "可报", None),
+    ("9年及以上基层工作经历（画像8年）→不可报", rec(工作经历="具有9年及以上基层工作经历"), "不可报", "基层"),
+    ("只写“会计专业技术资格证书”、画像无证→待确认", rec(其他条件="具有初级及以上会计专业技术资格证书"), "待确认", "资格"),
     ("信息化经历在允许领域内→可报", rec(工作经历="具有2年及以上信息化项目开发运维工作经历"), "可报", None),
     # 相邻专业类默认判不可报（开关关闭时不能悄悄放宽）
     ("专业只写“电子信息类”→默认不可报", rec(专业="本科：电子信息类"), "不可报", "专业不符"),
@@ -103,6 +107,25 @@ def main():
         bad += 0 if ok else 1
 
     assert age_at("1998-01-27", "2026-02-01") == 28, "实岁计算错误"
+
+    # 画像级差异：基层年限单列、证明材料缺失、已持证书——判据必须跟着画像走，不是跟着岗位走
+    p_grass_low = dict(PROFILE, work_years=8, grassroots_work_years=1)
+    got, why = judge(rec(工作经历="具有2年及以上基层工作经历"), p_grass_low, "2026", "2026-02-01")
+    ok = got == "不可报" and "基层" in why
+    print(f"{'✅' if ok else '❌'} 总年限8年但基层1年→不可报｜期望 不可报 得到 {got}｜{why}")
+    bad += 0 if ok else 1
+
+    p_no_proof = dict(PROFILE, grassroots_work_years=5, grassroots_proof=[])
+    got, why = judge(rec(工作经历="具有2年及以上基层工作经历"), p_no_proof, "2026", "2026-02-01")
+    ok = got == "待确认" and "劳动合同" in why
+    print(f"{'✅' if ok else '❌'} 基层年限够但无证明材料→待确认｜期望 待确认 得到 {got}｜{why}")
+    bad += 0 if ok else 1
+
+    p_cert = dict(PROFILE, certificates=["会计专业技术资格（初级）"])
+    got, why = judge(rec(其他条件="具有初级及以上会计专业技术资格证书"), p_cert, "2026", "2026-02-01")
+    ok = got == "可报" and "会计" in why
+    print(f"{'✅' if ok else '❌'} 持初级会计→会计证书岗可报｜期望 可报 得到 {got}｜{why}")
+    bad += 0 if ok else 1
 
     for unit, post, want in TYPE_CASES:
         got = position_type(unit, post)

@@ -19,6 +19,8 @@ import argparse, datetime, json, os, re, sys, tempfile, zipfile, io
 
 # ---- 判定关键词集中在此，人工维护只改这里 ----
 KW_SCHOOL_TEACHER = ("教师资格",)                       # 教师岗硬门槛
+# 画像 certificates 里可能持有的证书类别；岗位原文出现该词、且画像有同类证书，就算已满足
+CERT_HINTS = ("会计", "审计", "统计", "经济", "法律职业资格", "教师资格")
 RE_YINGJIE = re.compile(r"应届|非在职|未落实工作")
 # 定向岗：公告措辞不用"退役"二字，而是"应征入伍/义务兵役/退出现役"，必须覆盖后几种写法
 RE_DINGXIANG = re.compile(
@@ -331,13 +333,30 @@ def judge(rec, p, year, as_of=None):
         if limit <= 45 and age > limit:
             reasons.append(f"年龄限{limit}周岁（按{as_of}已{age}岁）")
             break
-    # 工作经历：先看年数，再看领域限定
+    # 工作经历：先看年数，再看领域限定。
+    # “基层工作经历”与“工作经历”是两个年限：公告口径（辽宁省考 2026）把“各类企业”
+    # 的工作经历算作基层，私营企业属于此类；不算的只有在校实习、市级以上机关借调、
+    # 以及“服务基层项目人员”定向岗（走 RE_DINGXIANG，是身份门槛不是年限门槛）。
     exp_txt = (rec["工作经历"] or "").strip()
-    for m in RE_EXP.finditer(exp_txt + " " + other):
+    exp_all = exp_txt + " " + other
+    grass_years = p.get("grassroots_work_years")
+    if grass_years is None:
+        grass_years = p["work_years"]
+    grass_need = 0
+    for m in RE_EXP.finditer(exp_all):
         need = int(m.group(1))
-        if need > p["work_years"]:
+        win = exp_all[max(0, m.start() - 6): m.end() + 12]
+        if "基层" in win:
+            grass_need = max(grass_need, need)
+            if need > grass_years:
+                reasons.append(f"要求{need}年基层工作经历（画像 {grass_years} 年）")
+                break
+        elif need > p["work_years"]:
             reasons.append(f"要求{need}年工作经历")
             break
+    # 年限够了还得拿得出证明：资格审查要劳动合同、社保记录或单位开具的经历证明
+    if grass_need and not reasons and not (p.get("grassroots_proof") or []):
+        unsure.append("基层经历需劳动合同/社保记录佐证，画像未登记证明材料")
     if exp_txt and exp_txt not in ("不限", "无限制", "-", "无"):
         core = exp_domain(exp_txt)
         allowed = p.get("experience_domains") or []
@@ -376,7 +395,13 @@ def judge(rec, p, year, as_of=None):
     if hit_cert:
         reasons.append(f"要求{hit_cert.group(0)}（画像无此资质）")
     elif RE_CERT.search(other):
-        unsure.append("其他条件要求资格证书，需自查")
+        # 画像里已有的证书要先抵掉，不能一律记“需自查”：持初级会计的岗位占财经类一大块
+        held = [c for c in (p.get("certificates") or []) if c]
+        covered = next((a for a in CERT_HINTS if a in other and any(a in c for c in held)), "")
+        if covered:
+            good.append(f"要求{covered}类证书（画像已持有）")
+        else:
+            unsure.append("其他条件要求资格证书，需自查")
     # 性别：以前只判"限女性"，读到公安系统表后暴露"仅限男性报考"——男性符合、女性不符，
     # 画像没填性别时不能猜，一律记待确认。
     sex = p.get("gender", "")

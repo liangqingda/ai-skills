@@ -1,29 +1,11 @@
 {
-  "major_categories": [
-    "金融学类"
-  ],
-  "excluded_area_keywords": [
-    "长海",
-    "瓦房店",
-    "庄河",
-    "普兰店"
-  ],
-  "exclude_township": true,
-  "certificates": [],
   "accept_uncertain_major": true,
-  "has_continuous_social_insurance": true,
   "birth": "2001-06-24",
-  "education_level": "本科",
-  "degree": "学士",
-  "full_time": true,
-  "majors": [
-    "金融学"
+  "certificates": [
+    "会计专业技术资格（初级）"
   ],
-  "party_member": false,
-  "gender": "女",
-  "work_years": 3,
-  "household": "大连",
-  "target_region": "大连",
+  "degree": "学士",
+  "education_level": "本科",
   "exclude_districts": [
     "长海",
     "庄河",
@@ -33,7 +15,29 @@
     "金普",
     "金州"
   ],
-  "notes": "工作年限实际自述 3-5 年，登记按区间下限 3 年保守计，待补具体入职年月后可上调。共青团员按群众口径（party_member=false）。排除区县与乡镇街道沿用本人偏好，若本人有异议需改。未填证书，资格证类岗位只记待确认。",
+  "exclude_township": true,
+  "excluded_area_keywords": [
+    "长海",
+    "瓦房店",
+    "庄河",
+    "普兰店"
+  ],
+  "full_time": true,
+  "gender": "女",
+  "grassroots_proof": [],
+  "grassroots_work_years": 3,
+  "has_continuous_social_insurance": true,
+  "household": "大连",
+  "major_categories": [
+    "金融学类"
+  ],
+  "majors": [
+    "金融学"
+  ],
   "name": "王姝涵",
-  "updated": "2026-12-05"
+  "notes": "工作年限自述 3-5 年，按区间下限 3 年保守计，待补具体入职年月后可上调。3 年均为私企工作，按 2026 辽宁省考公告“各类企业”口径计入基层工作经历，资格审查需劳动合同/社保记录佐证——grassroots_proof 留空，补上前基层年限类岗位记待确认。非服务基层项目人员，三支一扶/辽西北/西部计划/特岗教师等定向岗不可报。持会计专业技术资格（初级），财经类带会计证要求的岗位按已满足处理。共青团员按群众口径（party_member=false）。排除区县与乡镇街道沿用本人偏好，如有异议需改。",
+  "party_member": false,
+  "target_region": "大连",
+  "updated": "2026-12-05",
+  "work_years": 3
 }

@@ -34,6 +34,8 @@ QUESTIONS = [
     ("party_member", "是否中共党员（含预备，true/false）", True, "排除要求党员的岗位"),
     ("gender", "性别（男 / 女）", False, "公安等岗位常写“仅限男性报考”，缺这项只能记待确认"),
     ("work_years", "可认定的工作年限（整数）", True, "排除“2 年以上经历”类硬门槛"),
+    ("grassroots_work_years", "其中基层工作经历年限（整数，可空；各类企业含私企、事业单位经历都算，仅排除在校实习与市级以上机关借调）", False, "岗位要求“X 年基层工作经历”时比对；不填则按总年限计"),
+    ("grassroots_proof", "基层经历证明材料（数组：劳动合同/社保记录/工作证明，可空）", False, "年限达标但拿不出证明材料，只能记待确认"),
     ("household", "户籍所在地（如 大连 / 沈阳）", True, "“限本地户籍”可直接判可报"),
     ("target_region", "目标城市（默认 大连）", True, "只读该市岗位表"),
     ("excluded_area_keywords", "不接受的区县（数组，可空）", False, "排除这些区县的乡镇/街道"),
@@ -49,6 +51,7 @@ DEFAULTS = {
     "certificates": [],
     "accept_uncertain_major": True,
     "has_continuous_social_insurance": True,
+    "grassroots_proof": [],
 }
 
 
