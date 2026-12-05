@@ -7,6 +7,7 @@
   "majors": ["信息管理与信息系统"],
   "major_categories": ["管理科学与工程类"],
   "party_member": false,
+  "gender": "男",
   "work_years": 8,
   "experience_domains": ["软件", "信息系统", "信息化", "前端", "互联网", "程序"],
   "has_continuous_social_insurance": true,
@@ -16,5 +17,7 @@
   "excluded_area_keywords": ["长海", "瓦房店", "庄河", "普兰店"],
   "exclude_township": true,
   "accept_uncertain_major": true,
-  "notes": "排除上述区县的乡镇/街道岗位；上述区县的市直、区直单位仍可报（如庄河市大数据中心）。"
+  "treat_adjacent_major_as_pending": false,
+  "adjacent_major_categories": ["计算机类", "电子信息类", "自动化类", "数学类", "统计学类"],
+  "notes": "排除上述区县的乡镇/街道岗位；上述区县的市直、区直单位仍可报（如庄河市大数据中心）。treat_adjacent_major_as_pending 打开后，相邻专业类（电子信息类/数学类等）不再直接判“专业不符”，改为记待确认；代价是待确认条数上升。"
 }

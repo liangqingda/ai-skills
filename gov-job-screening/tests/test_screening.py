@@ -8,8 +8,8 @@ import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
-from screen_positions import judge, age_at  # noqa: E402
-from build_report import position_type, phone_question, build_phone_sheet  # noqa: E402
+from screen_positions import judge, age_at, row_in_region, _sydw_rows  # noqa: E402
+from build_report import position_type, phone_question, build_phone_sheet, build_excluded_sheet  # noqa: E402
 
 PROFILE = json.load(open(os.path.join(HERE, "..", "references", "profile.json"), encoding="utf-8"))
 
@@ -56,6 +56,13 @@ CASES = [
      rec(工作经历="具有2年及以上经国家有关行政部门批准的市级以上新闻机构新闻采编工作经历"), "不可报", "新闻采编"),
     ("只写“相关工作经历”→待确认", rec(工作经历="具有2年及以上相关工作经历"), "待确认", "相关"),
     ("信息化经历在允许领域内→可报", rec(工作经历="具有2年及以上信息化项目开发运维工作经历"), "可报", None),
+    # 相邻专业类默认判不可报（开关关闭时不能悄悄放宽）
+    ("专业只写“电子信息类”→默认不可报", rec(专业="本科：电子信息类"), "不可报", "专业不符"),
+    # 读到公安系统表后才暴露的门槛：性别、人民警察公告级要求、郊县派出所、长期下乡
+    ("仅限男性、本人男→可报", rec(其他条件="仅限男性报考"), "可报", None),
+    ("公安民警岗→待确认（公告另有时限体能）",
+     rec(单位="大连市庄河市公安局", 岗位="长岭派出所人民警察", 其他条件="仅限男性报考"), "待确认", "人民警察"),
+    ("备注长期下乡→待确认", rec(备注="需长期下乡，工作强度大"), "待确认", "备注"),
 ]
 
 
@@ -78,6 +85,7 @@ TYPE_CASES = [
 
 def main():
     bad = 0
+    total = len(CASES) + len(TYPE_CASES) + 5
     for case in CASES:
         name, r, want, kw, *rest = case
         as_of = rest[0] if rest else "2026-02-01"
@@ -126,7 +134,75 @@ def main():
     print(f"{'✅' if ok else '❌'} 联系人/电话拆分｜{data[0][9]} / {data[0][10]}")
     bad += 0 if ok else 1
 
-    print(f"\n共 {len(CASES) + len(TYPE_CASES) + 5} 例，失败 {bad} 例")
+    # 相邻专业类开关：打开才留待确认（默认关闭的情况见 CASES 最后一条）
+    p_adj = dict(PROFILE, treat_adjacent_major_as_pending=True,
+                 adjacent_major_categories=["电子信息类", "数学类"])
+    got, why = judge(rec(专业="本科：电子信息类"), p_adj, "2026", "2026-02-01")
+    ok = got == "待确认" and "相邻专业类" in why
+    print(f"{'✅' if ok else '❌'} 相邻专业类开关｜期望 待确认 得到 {got}｜{why}")
+    bad += 0 if ok else 1
+    total += 1
+
+    # 只有男性的岗位，换个性别画像就必须判死；没填性别要转待确认而不是硬判
+    p_f = dict(PROFILE, gender="女")
+    got, why = judge(rec(其他条件="仅限男性报考"), p_f, "2026", "2026-02-01")
+    ok = got == "不可报" and "限男性" in why
+    print(f"{'✅' if ok else '❌'} 仅限男性 + 女性画像｜期望 不可报 得到 {got}｜{why}")
+    bad += 0 if ok else 1
+    total += 1
+    p_x = {k: v for k, v in PROFILE.items() if k != "gender"}
+    got, why = judge(rec(其他条件="仅限男性报考"), p_x, "2026", "2026-02-01")
+    ok = got == "待确认" and "性别" in why
+    print(f"{'✅' if ok else '❌'} 仅限男性 + 未填性别｜期望 待确认 得到 {got}｜{why}")
+    bad += 0 if ok else 1
+    total += 1
+
+    # 行级地域过滤：省考按系统拆表，文件名不带城市名，只能靠单位名捞
+    region_cases = [
+        ("系统表里的省厅岗", dict(单位="辽宁省公安厅", 层级="省直", 系统="公安"), "公安系统.xls", False),
+        ("系统表里的大连岗", dict(单位="大连市中级人民法院", 层级="市直", 系统="法院"), "法院系统.xls", True),
+        ("市表里不打大连前缀的岗", dict(单位="甘井子区市场监管局", 层级="区直", 系统=""), "大连市职位表.xls", True),
+        ("别市表里的别市岗", dict(单位="沈阳市财政局", 层级="市直", 系统=""), "沈阳市职位表.xls", False),
+    ]
+    for name, r, fname, want in region_cases:
+        got = bool(row_in_region(r, fname, "大连"))
+        ok = got == want
+        print(f"{'✅' if ok else '❌'} 地域过滤 {name}｜期望 {want} 得到 {got}")
+        bad += 0 if ok else 1
+        total += 1
+
+    # 事业编两行合并表头 + .xls 矩阵：表头要认得出，非本市行要滤掉
+    mat = [
+        ["2026年事业单位公开招聘岗位信息表", None, None, None, None],
+        ["招聘单位", "岗位名称", "招聘人数", "招聘条件", None],
+        [None, None, None, "学历", "专业"],
+        ["大连市大数据中心", "数据业务部", 2, "本科及以上", "计算机类"],
+        ["沈阳市财政局", "综合岗", 1, "本科及以上", "不限"],
+        ["大连市某医院", "医师", 1, "研究生", "临床医学"],
+    ]
+    recs = _sydw_rows(mat, "17.综合行政执法.xls", "大连")
+    ok = (len(recs) == 2 and {r["单位"] for r in recs} == {"大连市大数据中心", "大连市某医院"}
+          and recs[0]["专业"] == "计算机类" and recs[0]["人数"] == "2")
+    print(f"{'✅' if ok else '❌'} .xls 两行表头解析｜{[(r['单位'], r['专业']) for r in recs]}")
+    bad += 0 if ok else 1
+    total += 1
+
+    # 已排除岗位：不可报的行必须连理由留档，可报的不许混进来
+    wb2 = openpyxl.Workbook()
+    wb2.active.title = "可报岗位"
+    build_excluded_sheet(wb2, [
+        rec(单位="甲单位", 岗位="岗一", 判定="不可报", 年度="2025", 说明="限应届", 来源文件="大连市职位表.xls"),
+        rec(单位="乙单位", 岗位="岗二", 判定="不可报", 年度="2026", 说明="专业不符", 来源文件="法院系统.xls"),
+        rec(单位="丙单位", 岗位="岗三", 判定="可报", 年度="2026", 说明="专业命中"),
+    ])
+    rows2 = list(wb2["已排除岗位"].iter_rows(min_row=2, values_only=True))
+    ok = (len(rows2) == 2 and {r[2] for r in rows2} == {"甲单位", "乙单位"}
+          and {r[5] for r in rows2} == {"限应届", "专业不符"})
+    print(f"{'✅' if ok else '❌'} 已排除岗位子表｜{[(r[2], r[5]) for r in rows2]}")
+    bad += 0 if ok else 1
+    total += 1
+
+    print(f"\n共 {total} 例，失败 {bad} 例")
     sys.exit(1 if bad else 0)
 
 

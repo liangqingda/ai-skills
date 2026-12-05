@@ -4,8 +4,10 @@
 把多次 screen_positions.py 的输出合并成一份交付清单：
   * 可报岗位：条件全部满足，可直接考虑报名
   * 待确认岗位：只差一个电话确认（专业归类 / 户籍 / 证书 / 备注附加条件）
+  * 电话核实清单：把待确认项变成能照着打的表，打完回填结论
+  * 已排除岗位：不可报的行连理由一起留档，方便复核判据是否误杀
   * 报名入口与时间：每个「年度 × 渠道」的平台、入口页、公告页、报名与笔试时间
-  * 跨年对比：同一「单位+岗位」在哪些年度出现过，用于判断岗位是否稳定
+  * 跨年对比：同一「岗位类型」在哪些年度出现过，用于判断是否值得长期准备
   * 筛选口径与汇总：按年度 × 渠道统计 + 判定口径 + 数据来源与生成时间
 
 用法：
@@ -210,6 +212,47 @@ def build_phone_sheet(wb, rows):
     return ws
 
 
+EXCLUDE_HEAD = ["年度", "渠道", "单位", "岗位", "人数", "排除原因",
+                "专业要求", "工作经历", "其他条件", "备注", "来源文件"]
+
+
+def build_excluded_sheet(wb, rows, limit=5000):
+    """已排除岗位：不可报的行不再直接丢弃，连理由一起留档。
+
+    为什么要留：判据一定有误杀，行被丢掉就没人能发现"这条其实能报"。留着这页，
+    用户自己扫一眼理由就能挑出可疑行；也方便每年对比"今年被什么条件挡掉最多"。
+    """
+    sel = [r for r in rows if r.get("判定") == "不可报"]
+    ws = wb.create_sheet("已排除岗位")
+    ws.append(EXCLUDE_HEAD)
+    if not sel:
+        ws.append(["—", "—", "—", "—", "—", "本次无被排除岗位", "", "", "", "", ""])
+        style_table(ws, [8, 10, 38, 24, 6, 44, 44, 16, 40, 30, 26])
+        return ws
+
+    reason_order = ["应届", "定向", "党员", "研究生", "博士", "硕士", "年龄", "户籍", "工作经历",
+                    "教师资格", "法律职业资格", "长海", "乡镇", "学历", "学位", "专业不符"]
+    def rank(r):
+        why = str(r.get("说明", ""))
+        for i, k in enumerate(reason_order):
+            if k in why:
+                return i
+        return len(reason_order)
+
+    sel.sort(key=lambda r: (str(r.get("年度")), r.get("渠道", ""), rank(r), str(r.get("单位"))))
+    for r in sel[:limit]:
+        ws.append([r.get("年度", ""), r.get("渠道", ""), r.get("单位", ""), r.get("岗位", ""),
+                   r.get("人数", ""), r.get("说明", ""), r.get("专业要求", ""),
+                   r.get("工作经历", ""), r.get("其他条件", ""), r.get("备注", ""),
+                   r.get("来源文件", "")])
+    if len(sel) > limit:
+        ws.append(["…", "", f"另有 {len(sel) - limit} 条未列出（单页上限 {limit} 行）",
+                   "", "", "", "", "", "", "", ""])
+
+    style_table(ws, [8, 10, 38, 24, 6, 44, 44, 16, 40, 30, 26], freeze="D2")
+    return ws
+
+
 def load(paths):
     rows = []
     for p in paths:
@@ -268,6 +311,9 @@ def main():
     # 电话核实清单：待确认项按优先级排好，配上联系人与话术，打完回填
     build_phone_sheet(wb, rows)
 
+    # 已排除岗位：不可报的行连理由一起留档，判错了用户能自己挑出来
+    build_excluded_sheet(wb, rows)
+
     # 报名入口与时间（按 年度 × 渠道）
     ws = wb.create_sheet("报名入口与时间")
     ws.append(["年度", "渠道", "报名平台", "报名入口（栏目页）", "报名系统", "公告页",
@@ -290,19 +336,19 @@ def main():
     ws["A2"].font = Font(bold=True)
     ws["A3"] = "按年度 × 渠道统计（条）"
     ws["A3"].font = Font(bold=True)
-    ws.append(["年度", "渠道", "岗位总数", "可报", "待确认"])
+    ws.append(["年度", "渠道", "岗位总数", "可报", "待确认", "不可报"])
     for c in ws[4]:
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = HDR
     agg = {}
     for r in rows:
         k = (str(r.get("年度")), r.get("渠道", ""))
-        agg.setdefault(k, {"可报": 0, "待确认": 0, "总数": 0})
+        agg.setdefault(k, {"可报": 0, "待确认": 0, "不可报": 0, "总数": 0})
         v = r.get("判定", "待确认")
         agg[k][v] = agg[k].get(v, 0) + 1
         agg[k]["总数"] += 1
     for k in sorted(agg):
-        ws.append([k[0], k[1], agg[k]["总数"], agg[k]["可报"], agg[k]["待确认"]])
+        ws.append([k[0], k[1], agg[k]["总数"], agg[k]["可报"], agg[k]["待确认"], agg[k]["不可报"]])
 
     ws.append([])
     ws.append(["筛选口径（改动条件请编辑 references/profile.json 后重跑）"])
@@ -320,6 +366,8 @@ def main():
         "备注：备注列已并入判定，出现驻岛/值班/出差/体能/视力等附加要求的记为待确认并提示。",
         "竞争度：展示岗位表原有的面试比例/开考比例，用于判断“招几人、进面几人”。",
         "待确认项用 ①②③ 编号，逐条电话核实；确认不通过即视为不可报。",
+        "覆盖范围：压缩包内全部岗位表都读，按“单位/层级含目标城市”逐行过滤——省考按系统拆表（省直、公安、法院、检察院、监狱戒毒），只按文件名过滤会整表漏掉。",
+        "已排除岗位：不可报的行连理由一起列在「已排除岗位」子表，判据误杀可以自己挑出来；理由里的关键词就是撞的那一条。",
     ]
     for n in notes:
         ws.append([n])

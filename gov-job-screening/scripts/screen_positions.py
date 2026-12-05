@@ -64,6 +64,54 @@ def iter_members(src: str):
         yield os.path.basename(src), src
 
 
+def sheet_matrices(name: str, data):
+    """把任意 .xls/.xlsx 摊成 [(子表名, 二维列表)]，让两个渠道共用同一套表头定位逻辑。
+
+    事业编的『综合行政执法』是真正的 .xls，早期只按 .xlsx 解析会整表跳过；这里统一入口，
+    省考也不再假设"只有第 0 张表有数据"。
+    """
+    raw = data if isinstance(data, bytes) else open(data, "rb").read()
+    # 后缀不等于真实格式：2025 事业编里有 .xlsx 后缀的真 .xls，openpyxl 会抛 BadZipFile。
+    # 所以按"先按后缀猜、失败就换另一个读法"处理，不要因为一个坏后缀整表丢掉。
+    order = ["xlsx", "xls"] if name.lower().endswith(".xlsx") else ["xls", "xlsx"]
+    last_err = None
+    for kind in order:
+        try:
+            tables = _read_tables(kind, raw)     # 先整本读进来，避免半个表 yield 出去后又回退
+        except Exception as e:
+            last_err = e
+            continue
+        yield from tables
+        return
+    print(f"⚠ 跳过无法解析的文件：{name}（{last_err}）", file=sys.stderr)
+
+
+def _read_tables(kind, raw):
+    if kind == "xlsx":
+        import openpyxl
+        wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+        out = [(ws.title, [list(r) for r in ws.iter_rows(values_only=True)]) for ws in wb.worksheets]
+        wb.close()
+        return out
+    import xlrd
+    book = xlrd.open_workbook(file_contents=raw)
+    return [(sh.name, [[sh.cell_value(r, c) for c in range(sh.ncols)] for r in range(sh.nrows)])
+            for sh in book.sheets()]
+
+
+def row_in_region(rec, fname, region):
+    """行级地域判定：单位/层级/系统里写了目标城市，或者这一行来自目标城市的表。
+
+    为什么不能只看文件名：省考是按**系统**拆表的（省直、各市、公安、法院、检察院、
+    监狱戒毒各一个文件），文件名里没有城市名的系统表于是被整表丢掉——2026 年一次丢掉
+    含"大连"岗位 106 条。改成读全部文件、按行过滤，才不会再漏整张表。
+    """
+    if not region:
+        return True
+    text = f"{rec.get('单位', '')} {rec.get('层级', '')} {rec.get('系统', '')}"
+    return region in text or region in (fname or "")
+
+
 def pick(members, keyword, suffix):
     hits = [(n, d) for n, d in members if n.lower().endswith(suffix) and keyword in n]
     if not hits:
@@ -97,131 +145,136 @@ def find_col(cmap, *parts):
 
 
 # ---------------- 省考 ----------------
-def read_gwy(src):
-    import xlrd
+def read_gwy(src, region="大连"):
     rows = []
     for name, data in iter_members(src):
-        if "大连" not in name:
-            continue
-        raw = data if isinstance(data, bytes) else open(data, "rb").read()
-        book = xlrd.open_workbook(file_contents=raw)
-        sh = book.sheet_by_index(0)
-        hdr, cmap = None, {}
-        for r in range(min(10, sh.nrows)):
-            vals = [norm_hdr(sh.cell_value(r, c)) for c in range(sh.ncols)]
-            if "专业" in vals and any("职位" in v for v in vals):
-                hdr = r
-                for i, v in enumerate(vals):
-                    if v:
-                        cmap.setdefault(v, i)
-                break
-        if hdr is None:
-            continue
-        col = lambda *keys: find_col(cmap, *keys)
-        c_unit = col("单位名称", "招考单位", "招录单位")
-        c_sys = col("系统")
-        c_lv = col("层级")
-        c_post = col("职位名称")
-        c_num = col("招考计划", "计划数", "招考人数", "招录人数")
-        c_major = col("专业")
-        c_edu = col("学历")
-        c_deg = col("学位")
-        c_party = col("政治面貌")
-        c_exp = col("基层")
-        c_other = col("其他条件", "其他要求")
-        c_note = col("备注")
-        c_ratio = col("面试比例", "开考比例")
-        for r in range(hdr + 1, sh.nrows):
-            if c_unit is None:
-                break
-            unit = norm(sh.cell_value(r, c_unit))
-            if not unit or unit == "招考单位":
+        for _title, mat in sheet_matrices(name, data):
+            if not mat:
                 continue
-            rows.append({
-                "渠道": "省考",
-                "单位": unit,
-                "系统": norm(sh.cell_value(r, c_sys)) if c_sys is not None else "",
-                "层级": norm(sh.cell_value(r, c_lv)) if c_lv is not None else "",
-                "岗位": norm(sh.cell_value(r, c_post)) if c_post is not None else "",
-                "人数": norm(sh.cell_value(r, c_num)) if c_num is not None else "",
-                "考试类别": "",
-                "学历": norm(sh.cell_value(r, c_edu)) if c_edu is not None else "",
-                "学位": norm(sh.cell_value(r, c_deg)) if c_deg is not None else "",
-                "专业": norm(sh.cell_value(r, c_major)) if c_major is not None else "",
-                "政治面貌": norm(sh.cell_value(r, c_party)) if c_party is not None else "",
-                "工作经历": norm(sh.cell_value(r, c_exp)) if c_exp is not None else "",
-                "其他条件": norm(sh.cell_value(r, c_other)) if c_other is not None else "",
-                "备注": norm(sh.cell_value(r, c_note)) if c_note is not None else "",
-                "竞争度": norm(sh.cell_value(r, c_ratio)) if c_ratio is not None else "",
-                "电话": "",
-            })
-    return rows
-
-
-# ---------------- 事业单位 ----------------
-def read_sydw(src):
-    import openpyxl
-    rows = []
-    for name, data in iter_members(src):
-        if "大连" not in name or not name.lower().endswith(".xlsx"):
-            continue
-        wb = openpyxl.load_workbook(io.BytesIO(data) if isinstance(data, bytes) else data, read_only=True, data_only=True)
-        for ws in wb.worksheets:
-            if "汇总" in ws.title:   # 汇总表是本表重复镜像，跳过
-                continue
-            hdr, cols = None, {}
-            head = list(ws.iter_rows(min_row=1, max_row=8, values_only=True))
-            for r, row in enumerate(head, start=1):
-                if "专业" in [norm_hdr(v) for v in row]:
+            hdr, cmap = None, {}
+            for r, vals in enumerate(mat[:10]):
+                nv = [norm_hdr(v) for v in vals]
+                if "专业" in nv and any("职位" in v for v in nv):
                     hdr = r
+                    for i, v in enumerate(nv):
+                        if v:
+                            cmap.setdefault(v, i)
                     break
             if hdr is None:
                 continue
-            # 表头为两行合并单元格：上行为"招聘条件"等大类，下行为"学历/学位/专业"等子项
-            for row in head[max(0, hdr - 2):hdr]:
-                for i, v in enumerate(row):
-                    v = norm_hdr(v)
-                    if v:
-                        cols[v] = i
-            c_unit = find_col(cols, "招聘单位")
-            c_post = find_col(cols, "岗位名称")
-            c_num = find_col(cols, "招聘人数", "人数")
-            c_cat = find_col(cols, "考试类别")
-            c_lv = find_col(cols, "部门层级", "系统类别", "层级")
-            c_major = find_col(cols, "专业")
-            c_edu = find_col(cols, "学历")
-            c_deg = find_col(cols, "学位")
-            c_exp = find_col(cols, "工作经历")
-            c_other = find_col(cols, "其他条件")
-            c_note = find_col(cols, "备注")
-            c_ratio = find_col(cols, "面试比例", "开考比例")
-            c_tel = find_col(cols, "联系", "电话")
-            if c_unit is None or c_major is None:
+            col = lambda *keys: find_col(cmap, *keys)
+            c_unit = col("单位名称", "招考单位", "招录单位")
+            c_sys = col("系统")
+            c_lv = col("层级")
+            c_post = col("职位名称")
+            c_num = col("招考计划", "计划数", "招考人数", "招录人数")
+            c_major = col("专业")
+            c_edu = col("学历")
+            c_deg = col("学位")
+            c_party = col("政治面貌")
+            c_exp = col("基层")
+            c_other = col("其他条件", "其他要求")
+            c_note = col("备注")
+            c_ratio = col("面试比例", "开考比例")
+            if c_unit is None:
                 continue
-            for row in ws.iter_rows(min_row=hdr + 1, values_only=True):
-                unit = norm(row[c_unit]) if c_unit < len(row) else ""
-                if not unit or "招聘单位" in unit:
+            for vals in mat[hdr + 1:]:
+                g = lambda i: norm(vals[i]) if isinstance(i, int) and 0 <= i < len(vals) else ""
+                unit = g(c_unit)
+                if not unit or unit == "招考单位":
                     continue
-                g = lambda i: norm(row[i]) if isinstance(i, int) and 0 <= i < len(row) else ""
-                rows.append({
-                    "渠道": "事业单位",
+                rec = {
+                    "渠道": "省考",
                     "单位": unit,
-                    "系统": g(c_lv),
-                    "层级": "",
+                    "系统": g(c_sys),
+                    "层级": g(c_lv),
                     "岗位": g(c_post),
                     "人数": g(c_num),
-                    "考试类别": g(c_cat),
+                    "考试类别": "",
                     "学历": g(c_edu),
                     "学位": g(c_deg),
                     "专业": g(c_major),
-                    "政治面貌": "",
+                    "政治面貌": g(c_party),
                     "工作经历": g(c_exp),
                     "其他条件": g(c_other),
                     "备注": g(c_note),
                     "竞争度": g(c_ratio),
-                    "电话": g(c_tel),
-                })
-        wb.close()
+                    "电话": g(col("联系", "电话")),
+                    "来源文件": name,
+                }
+                if row_in_region(rec, name, region):
+                    rows.append(rec)
+    return rows
+
+
+# ---------------- 事业单位 ----------------
+def _sydw_rows(mat, fname, region="大连"):
+    """事业编表→行字典。表头是两行合并单元格（上"招聘条件"、下"学历/学位/专业"），
+    所以要把表头行往上多看两行，否则"招聘单位""专业"这些列名根本取不到。"""
+    hdr, cols = None, {}
+    for r in range(min(8, len(mat))):
+        if "专业" in [norm_hdr(v) for v in mat[r]]:
+            hdr = r
+            break
+    if hdr is None:
+        return []
+    for vals in mat[max(0, hdr - 2):hdr + 1]:
+        for i, v in enumerate(vals):
+            v = norm_hdr(v)
+            if v:
+                cols[v] = i
+    c_unit = find_col(cols, "招聘单位")
+    c_post = find_col(cols, "岗位名称")
+    c_num = find_col(cols, "招聘人数", "人数")
+    c_cat = find_col(cols, "考试类别")
+    c_lv = find_col(cols, "部门层级", "系统类别", "层级")
+    c_major = find_col(cols, "专业")
+    c_edu = find_col(cols, "学历")
+    c_deg = find_col(cols, "学位")
+    c_exp = find_col(cols, "工作经历")
+    c_other = find_col(cols, "其他条件")
+    c_note = find_col(cols, "备注")
+    c_ratio = find_col(cols, "面试比例", "开考比例")
+    c_tel = find_col(cols, "联系", "电话")
+    if c_unit is None or c_major is None:
+        return []
+    out = []
+    for vals in mat[hdr + 1:]:
+        g = lambda i: norm(vals[i]) if isinstance(i, int) and 0 <= i < len(vals) else ""
+        unit = g(c_unit)
+        if not unit or "招聘单位" in unit:
+            continue
+        rec = {
+            "渠道": "事业单位",
+            "单位": unit,
+            "系统": g(c_lv),
+            "层级": "",
+            "岗位": g(c_post),
+            "人数": g(c_num),
+            "考试类别": g(c_cat),
+            "学历": g(c_edu),
+            "学位": g(c_deg),
+            "专业": g(c_major),
+            "政治面貌": "",
+            "工作经历": g(c_exp),
+            "其他条件": g(c_other),
+            "备注": g(c_note),
+            "竞争度": g(c_ratio),
+            "电话": g(c_tel),
+            "来源文件": fname,
+        }
+        if row_in_region(rec, fname, region):
+            out.append(rec)
+    return out
+
+
+def read_sydw(src, region="大连"):
+    rows = []
+    for name, data in iter_members(src):
+        for title, mat in sheet_matrices(name, data):
+            if "汇总" in title:   # 汇总表是本表重复镜像，跳过
+                continue
+            rows += _sydw_rows(mat, name, region)
     return rows
 
 
@@ -302,17 +355,35 @@ def judge(rec, p, year, as_of=None):
     elif any(k in loc for k in p["excluded_area_keywords"]) and p.get("exclude_township"):
         if re.search(r"乡|镇|街道", loc):
             reasons.append("郊县乡镇街道（已排除）")
+        elif re.search(r"派出所", rec["岗位"]):
+            # 郊县派出所的驻地常在乡镇，岗位名里看不出来，不能直接当城区算
+            unsure.append("郊县派出所岗，驻地可能在乡镇，需确认具体工作地点")
         else:
             good.append("郊县城区单位")
+    # 公安 / 人民警察：年龄上限、体能测评、视力标准写在公告里，岗位表通常一个字不写；
+    # 表里干净不等于能报，一律留待确认而不是直接判可报。
+    if re.search(r"人民警察|公安", f"{rec.get('系统', '')} {rec.get('单位', '')} {rec.get('岗位', '')}"):
+        unsure.append("公安/人民警察岗：另有年龄（一般 30 周岁）、体能测评、视力标准，见公告")
     # 硬证书 / 性别 / 备注里的隐藏门槛
     hit_cert = RE_HARD_CERT.search(other)
     if hit_cert:
         reasons.append(f"要求{hit_cert.group(0)}（画像无此资质）")
     elif RE_CERT.search(other):
         unsure.append("其他条件要求资格证书，需自查")
-    if "限女性" in other:
-        reasons.append("限女性")
-    if note and re.search(r"驻岛|海岛|值班|出差|体能|视力|身高|夜间|加班|经常", note):
+    # 性别：以前只判"限女性"，读到公安系统表后暴露"仅限男性报考"——男性符合、女性不符，
+    # 画像没填性别时不能猜，一律记待确认。
+    sex = p.get("gender", "")
+    if "不限性别" not in other:
+        for pat, need in ((r"仅限女性|限女性|女性报考", "女"), (r"仅限男性|限男性|男性报考", "男")):
+            if re.search(pat, other):
+                if sex in ("男", "女") and sex != need:
+                    reasons.append(f"限{need}性")
+                elif sex not in ("男", "女"):
+                    unsure.append(f"限{need}性，需确认本人性别")
+                else:
+                    good.append(f"限{need}性（本人符合）")
+                break
+    if note and re.search(r"驻岛|海岛|值班|出差|体能|视力|身高|夜间|加班|经常|长期下乡|下乡|外勤|野外|一线|值守|巡查", note):
         unsure.append(f"备注有附加要求：{note[:24]}（需本人确认能否接受）")
     # 专业
     mt = major_txt.strip()
@@ -333,6 +404,12 @@ def judge(rec, p, year, as_of=None):
             good.append("专业命中")
         elif re.search(r"计算机", seg_core) and p.get("accept_uncertain_major"):
             unsure.append("计算机类岗，需电话确认专业归类")
+        elif (p.get("treat_adjacent_major_as_pending")
+              and any(a in seg_core for a in (p.get("adjacent_major_categories") or []))):
+            # 相邻专业类（电子信息类/自动化类/数学类/统计学类…）：不同单位认定口径不一,
+            # 一律判"专业不符"会把边缘可报岗直接扔掉；开这个开关就改成留待电话核实。
+            adj = next(a for a in p["adjacent_major_categories"] if a in seg_core)
+            unsure.append(f"相邻专业类岗（{adj}），需电话确认专业归类")
         elif re.search(r"管理科学与工程|信息管理|管理学", seg_core):
             unsure.append("相关专业类别，需电话确认")
         else:
@@ -378,8 +455,17 @@ def main():
 
     recs = []
     for src in a.source:
-        recs += read_gwy(src) if a.channel == "省考" else read_sydw(src)
+        recs += read_gwy(src, a.region) if a.channel == "省考" else read_sydw(src, a.region)
     recs = [r for r in recs if r["单位"]]
+    # 同一岗位可能同时出现在"汇总表"和明细表里，也可能因系统表与市表重叠被读两遍
+    dedup, seen = [], set()
+    for r in recs:
+        k = (r["渠道"], r["单位"], r["岗位"], r["人数"], r["学历"], r["专业"])
+        if k in seen:
+            continue
+        seen.add(k)
+        dedup.append(r)
+    recs = dedup
 
     out = []
     for r in recs:
@@ -389,7 +475,8 @@ def main():
 
     print(f"{a.channel} {a.year}：解析 {len(out)} 条；"
           f"可报 {sum(1 for x in out if x['判定']=='可报')}；"
-          f"待确认 {sum(1 for x in out if x['判定']=='待确认')}")
+          f"待确认 {sum(1 for x in out if x['判定']=='待确认')}；"
+          f"不可报 {sum(1 for x in out if x['判定']=='不可报')}")
 
     try:
         import openpyxl
@@ -401,7 +488,7 @@ def main():
     ws.title = "筛选结果"
     heads = ["年度", "渠道", "判定", "单位", "层级", "岗位", "人数", "考试类别",
              "学历", "学位", "专业要求", "工作经历", "其他条件", "备注", "竞争度",
-             "说明", "联系电话"]
+             "说明", "联系电话", "来源文件"]
     ws.append(heads)
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF")
@@ -411,10 +498,11 @@ def main():
     for x in sorted(out, key=lambda r: (order[r["判定"]], r["单位"])):
         ws.append([x["年度"], x["渠道"], x["判定"], x["单位"], x["层级"], x["岗位"], x["人数"],
                    x["考试类别"], x["学历"], x["学位"], x["专业"], x["工作经历"],
-                   x["其他条件"], x.get("备注", ""), x.get("竞争度", ""), x["说明"], x["电话"]])
+                   x["其他条件"], x.get("备注", ""), x.get("竞争度", ""), x["说明"], x["电话"],
+                   x.get("来源文件", "")])
         fill = {"可报": "E8F5E9", "待确认": "FFF8E1", "不可报": "FFEBEE"}[x["判定"]]
         ws.cell(row=ws.max_row, column=3).fill = PatternFill("solid", fgColor=fill)
-    widths = [8, 10, 9, 34, 8, 24, 6, 8, 14, 10, 46, 18, 40, 30, 12, 34, 15]
+    widths = [8, 10, 9, 34, 8, 24, 6, 8, 14, 10, 46, 18, 40, 30, 12, 34, 15, 26]
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
     ws.freeze_panes = "A2"

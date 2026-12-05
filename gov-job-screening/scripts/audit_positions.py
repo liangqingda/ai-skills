@@ -159,6 +159,23 @@ def check_counts(path, rows):
     return issues
 
 
+def check_excluded(path, rows):
+    """不可报的行必须留档在「已排除岗位」子表——被丢掉的行没人能复核判据有没有误杀"""
+    issues = []
+    n = sum(1 for _, r in rows if r.get("判定") == "不可报")
+    if not n:
+        return issues
+    try:
+        wb = openpyxl.load_workbook(path, read_only=True)
+        has = "已排除岗位" in wb.sheetnames
+        wb.close()
+    except Exception:
+        return issues
+    if not has:
+        issues.append(f"有 {n} 条判不可报，但没有「已排除岗位」子表：误杀无法复核")
+    return issues
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--book", required=True, help="build_report.py 产出的清单 xlsx")
@@ -172,6 +189,7 @@ def main():
     rows = load_rows(a.book)
     critical, warn, inspect = audit(rows)
     critical += check_counts(a.book, rows)
+    warn += check_excluded(a.book, rows)
 
     counts = {v: sum(1 for _, r in rows if r.get("判定") == v) for v in VERDICTS}
     print(f"审计 {a.book}")
