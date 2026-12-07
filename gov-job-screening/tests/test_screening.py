@@ -17,7 +17,8 @@ PROFILE = json.load(open(os.path.join(HERE, "..", "references", "profile.json"),
 def rec(**kw):
     base = dict(渠道="事业单位", 单位="大连市某中心", 系统="", 层级="市直", 岗位="综合管理",
                 人数="1", 考试类别="A类", 学历="本科及以上", 学位="学士及以上", 专业="不限",
-                政治面貌="", 工作经历="不限", 其他条件="", 备注="", 竞争度="", 电话="")
+                政治面貌="", 工作经历="不限", 其他条件="", 备注="", 电话="")
+    base["开考/面试比例"] = ""          # 带斜杠的列名不是合法标识符，只能单独赋值
     base.update(kw)
     return base
 
@@ -211,8 +212,11 @@ def main():
     ok = got_prios == ["P1", "P2", "P3"] and "不该出现的单位" not in got_units
     print(f"{'✅' if ok else '❌'} 电话清单排序/过滤｜{got_prios} {got_units}")
     bad += 0 if ok else 1
-    ok = data[0][9] == "张三" and "0411-12345678" in str(data[0][10])
-    print(f"{'✅' if ok else '❌'} 联系人/电话拆分｜{data[0][9]} / {data[0][10]}")
+    # 按列名定位，不用固定下标——电话清单的列会随新增字段后移
+    head = [str(c) for c in next(ws.iter_rows(min_row=1, max_row=1, values_only=True))]
+    ci, ti = head.index("联系人"), head.index("电话")
+    ok = data[0][ci] == "张三" and "0411-12345678" in str(data[0][ti])
+    print(f"{'✅' if ok else '❌'} 联系人/电话拆分｜{data[0][ci]} / {data[0][ti]}")
     bad += 0 if ok else 1
 
     # 相邻专业类开关：打开才留待确认（默认关闭的情况见 CASES 最后一条）

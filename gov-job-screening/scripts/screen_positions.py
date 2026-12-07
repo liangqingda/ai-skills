@@ -208,7 +208,7 @@ def read_gwy(src, region="大连"):
                     "工作经历": g(c_exp),
                     "其他条件": g(c_other),
                     "备注": g(c_note),
-                    "竞争度": g(c_ratio),
+                    "开考/面试比例": g(c_ratio),
                     "电话": g(col("联系", "电话")),
                     "来源文件": name,
                 }
@@ -269,7 +269,7 @@ def _sydw_rows(mat, fname, region="大连"):
             "工作经历": g(c_exp),
             "其他条件": g(c_other),
             "备注": g(c_note),
-            "竞争度": g(c_ratio),
+            "开考/面试比例": g(c_ratio),
             "电话": g(c_tel),
             "来源文件": fname,
         }
@@ -606,7 +606,7 @@ def main():
     ws = wb.active
     ws.title = "筛选结果"
     heads = ["年度", "渠道", "判定", "单位", "层级", "岗位", "人数", "考试类别",
-             "学历", "学位", "专业要求", "工作经历", "其他条件", "备注", "竞争度",
+             "学历", "学位", "专业要求", "工作经历", "其他条件", "备注", "开考/面试比例",
              "说明", "联系电话", "来源文件"]
     ws.append(heads)
     for c in ws[1]:
@@ -617,7 +617,7 @@ def main():
     for x in sorted(out, key=lambda r: (order[r["判定"]], r["单位"])):
         ws.append([x["年度"], x["渠道"], x["判定"], x["单位"], x["层级"], x["岗位"], x["人数"],
                    x["考试类别"], x["学历"], x["学位"], x["专业"], x["工作经历"],
-                   x["其他条件"], x.get("备注", ""), x.get("竞争度", ""), x["说明"], x["电话"],
+                   x["其他条件"], x.get("备注", ""), x.get("开考/面试比例", ""), x["说明"], x["电话"],
                    x.get("来源文件", "")])
         fill = {"可报": "E8F5E9", "待确认": "FFF8E1", "不可报": "FFEBEE"}[x["判定"]]
         ws.cell(row=ws.max_row, column=3).fill = PatternFill("solid", fgColor=fill)

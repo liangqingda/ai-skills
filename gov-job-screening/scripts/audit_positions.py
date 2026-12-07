@@ -176,6 +176,59 @@ def check_excluded(path, rows):
     return issues
 
 
+def check_extra_data(path, rows):
+    """报考数据的自洽性：报录比必须与「缴费人数 ÷ 招考人数」对得上。
+
+    这一段判据与 fetch_competition / build_report 的换算互不复用——它们错了正是要在这里露出来。
+    人数缺口的检查只报警不改数：留空是允许的（匹配不到），填 0 会被当真数据读走。
+    """
+    issues, missing = [], []
+    for sheet, row in rows:
+        if row.get("判定") not in ("可报", "待确认"):
+            continue
+        label = f"{row.get('渠道', '')}｜{row.get('单位', '')}·{row.get('岗位', '')}"
+        pay_txt = str(row.get("报考/缴费人数") or "").strip()
+        ratio_txt = str(row.get("报录比") or "").strip()
+        score = str(row.get("进面最低分") or "").strip()
+
+        if pay_txt and not re.fullmatch(r"\d+(/\d+)?", pay_txt):
+            issues.append(f"{label}｜报考/缴费人数格式异常：{pay_txt!r}（应为“报考/缴费”或单个数字）")
+        if not pay_txt:
+            missing.append(label)
+
+        if ratio_txt:
+            m = re.fullmatch(r"(\d+(?:\.\d+)?):1", ratio_txt)
+            if not m:
+                issues.append(f"{label}｜报录比格式异常：{ratio_txt!r}")
+            else:
+                pay = re.sub(r"\D", "", pay_txt.split("/")[-1]) if pay_txt else ""
+                head = re.sub(r"\D", "", str(row.get("人数") or ""))
+                if pay and head and int(head):
+                    calc = int(pay) / int(head)
+                    if abs(calc - float(m.group(1))) > 0.15:
+                        issues.append(f"{label}｜报录比与人数不符：写 {ratio_txt}，"
+                                      f"按缴费 {pay} ÷ 招考 {head} 应为 {calc:.1f}:1")
+
+        if score and not re.fullmatch(r"\d+(\.\d+)?", score):
+            issues.append(f"{label}｜进面最低分格式异常：{score!r}")
+        elif score and not (0 < float(score) < 200):
+            issues.append(f"{label}｜进面最低分超出合理区间（0–200）：{score}")
+        if not str(row.get("待遇档位") or "").strip():
+            issues.append(f"{label}｜缺「待遇档位」，构建时未套 salary-bands.json")
+
+    if missing:
+        total = sum(1 for _, r in rows if r.get("判定") in ("可报", "待确认"))
+        pct = len(missing) / max(1, total)
+        msg = (f"{len(missing)}/{total} 条可报/待确认岗位没匹配到报考人数（占 {pct:.0%}）："
+               f"{missing[0]} 等；交付前需确认是“该岗位无归档”还是“单位名写法差异”")
+        # 过半没匹配上，多半是年度/渠道错配或整表抓空，按 CRITICAL 处理
+        issues.append(msg if pct > 0.5 else ("WARN", msg))
+    # WARN 用元组前缀传出，main 里分拣
+    crit = [i for i in issues if not isinstance(i, tuple)]
+    warn = [i[1] for i in issues if isinstance(i, tuple)]
+    return crit, warn
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--book", required=True, help="build_report.py 产出的清单 xlsx")
@@ -190,6 +243,9 @@ def main():
     critical, warn, inspect = audit(rows)
     critical += check_counts(a.book, rows)
     warn += check_excluded(a.book, rows)
+    crit_extra, warn_extra = check_extra_data(a.book, rows)
+    critical += crit_extra
+    warn += warn_extra
 
     counts = {v: sum(1 for _, r in rows if r.get("判定") == v) for v in VERDICTS}
     print(f"审计 {a.book}")

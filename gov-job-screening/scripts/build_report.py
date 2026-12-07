@@ -19,9 +19,10 @@ import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.utils import get_column_letter
 
-HEAD = ["年度", "渠道", "判定", "单位", "层级", "岗位", "人数", "竞争度", "考试类别",
+HEAD = ["年度", "渠道", "判定", "单位", "层级", "岗位", "人数", "开考/面试比例",
+        "报考/缴费人数", "报录比", "进面最低分", "待遇档位", "考试类别",
         "学历", "学位", "专业要求", "工作经历", "其他条件", "备注", "说明", "联系电话", "报名入口"]
-WIDTH = [7, 10, 8, 40, 8, 26, 6, 14, 14, 14, 10, 46, 16, 40, 30, 34, 16, 46]
+WIDTH = [7, 10, 8, 40, 8, 26, 6, 13, 15, 10, 11, 14, 14, 14, 10, 46, 16, 40, 30, 34, 16, 46]
 THIN = Side(style="thin", color="D9D9D9")
 HDR = PatternFill("solid", fgColor="3B5BDB")
 
@@ -172,8 +173,9 @@ def build_type_sheet(wb, rows):
 
 
 
-PHONE_HEAD = ["优先级", "年度", "渠道", "单位", "岗位", "人数", "竞争度", "待核实项",
-              "开口第一句", "联系人", "电话", "追问三句（每条都问）", "核实结果（回填）", "结论（回填）"]
+PHONE_HEAD = ["优先级", "年度", "渠道", "单位", "岗位", "人数", "开考/面试比例", "报考/缴费人数",
+              "报录比", "待核实项", "开口第一句", "联系人", "电话", "追问三句（每条都问）",
+              "核实结果（回填）", "结论（回填）"]
 ASK_FOLLOWUP = ("①初审看毕业证上的专业名，还是看专业目录里的归类？"
                 "②岗位专业写的是具体专业名（不是“类”），我这个专业能不能放宽认定？"
                 "③其他条件里的经历/证书，报名时就必须有，还是可以入职前取得？")
@@ -207,8 +209,8 @@ def build_phone_sheet(wb, rows, intro: str = ""):
     ws = wb.create_sheet("电话核实清单")
     ws.append(PHONE_HEAD)
     if not sel:
-        ws.append(["—", "—", "—", "—", "暂无待确认岗位", "", "", "", "", "", "", "", "", ""])
-        style_table(ws, [8, 7, 10, 34, 24, 6, 10, 40, 46, 12, 16, 46, 30, 12])
+        ws.append(["—", "—", "—", "—", "暂无待确认岗位", "", "", "", "", "", "", "", "", "", "", ""])
+        style_table(ws, [8, 7, 10, 34, 24, 6, 12, 14, 10, 40, 50, 14, 18, 46, 30, 12])
         return ws
 
     latest = max(str(r.get("年度")) for r in sel)
@@ -234,10 +236,11 @@ def build_phone_sheet(wb, rows, intro: str = ""):
             phone = "省考表不含电话：拨招录单位人事科，或用公告里的咨询电话"
         items = str(r.get("说明") or "")
         ws.append(["P" + str(prio(r)), str(r.get("年度")), r.get("渠道", ""), r.get("单位", ""),
-                   r.get("岗位", ""), r.get("人数", ""), r.get("竞争度", ""), items,
+                   r.get("岗位", ""), r.get("人数", ""), r.get("开考/面试比例", ""),
+                   r.get("报考/缴费人数", ""), r.get("报录比", ""), items,
                    phone_question(items, intro), name, phone, ASK_FOLLOWUP, "", ""])
 
-    style_table(ws, [8, 7, 10, 34, 24, 6, 10, 40, 46, 12, 18, 46, 30, 12])
+    style_table(ws, [8, 7, 10, 34, 24, 6, 12, 14, 10, 40, 50, 14, 18, 46, 30, 12])
     ws.freeze_panes = "D2"
     return ws
 
@@ -299,6 +302,126 @@ def load(paths):
     return rows
 
 
+def norm_key(s):
+    """匹配键归一：只抹平全半角括号与空白，不做同义改写。
+
+    “（一）”和“（二）”是两个岗位，不能被归一掉；单位名里的空格差异要抹平，
+    否则官方表与第三方表之间会凭空错配。
+    """
+    if s is None:
+        return ""
+    s = str(s).replace("\u00a0", " ").replace("\u3000", " ")
+    s = s.replace("（", "(").replace("）", ")").replace("：", ":")
+    return re.sub(r"\s+", "", s)
+
+
+def load_extra(paths):
+    """读 fetch_competition.py 产出的报考情况 JSON，建两套索引。
+
+    官方岗位表里没有岗位代码，匹配键只能是「单位 + 岗位」。先按四项精确匹配；
+    精确不中时退到「年度+渠道+岗位名」唯一命中——岗位名在同一个市里重名极少，
+    命中不了就留空，绝不按相似度猜一个。
+    """
+    idx_full, idx_post, metas = {}, {}, []
+    for p in paths:
+        if not os.path.exists(p):
+            print(f"⚠ 报考数据文件不存在，已跳过：{p}", file=sys.stderr)
+            continue
+        d = json.load(open(p, encoding="utf-8"))
+        m = d.get("meta", {})
+        for r in d.get("rows", []):
+            k_full = (str(m.get("year")), m.get("channel"), norm_key(r.get("单位")), norm_key(r.get("岗位")))
+            idx_full.setdefault(k_full, r)
+            idx_post.setdefault(k_full[:2] + (norm_key(r.get("岗位")),), []).append(r)
+        metas.append(m)
+    return idx_full, idx_post, metas
+
+
+def pay_ratio(pay, headcount):
+    """报录比 = 缴费人数 ÷ 招考人数；人数取岗位表当年数（可能已按调减公告改过）"""
+    p = re.sub(r"\D", "", str(pay or ""))
+    n = re.sub(r"\D", "", str(headcount or ""))
+    if not p or not n or int(n) == 0:
+        return ""
+    v = f"{int(p) / int(n):.1f}".rstrip("0").rstrip(".")
+    return f"{v}:1"
+
+
+def band_label(unit, post, cfg):
+    """待遇档位：单位/岗位名里能看出区县就按区县，看不出来按市直/未识别。
+
+    只给档位不给金额——逐岗位工资金额在任何官方数据里都不存在，填一个数就是编。
+    """
+    text = f"{unit}{post}"
+    band = None
+    for name in ("主城区", "新市区", "北部区县"):
+        if any(k in text for k in (cfg.get("band_rules", {}).get(name) or [])):
+            band = name
+            break
+    if band is None:
+        band = "市直" if str(unit).startswith(cfg.get("city", "大连")) or "市直" in str(unit) else "未识别"
+    kind = "综合管理"
+    if re.search(r"党校|行政学校|社会主义学校", text):
+        kind = "综合管理"            # 名字里有“学校”，但岗位是党务/行政，不按职称走
+    elif re.search(r"公安|警察|监狱|戒毒|法院|检察院|司法", text):
+        kind = "执法勤务"
+    elif re.search(r"医院|卫生院|疾控|学校|教师|医师|护士|学院", text):
+        kind = "专业技术"
+    return band if kind == "综合管理" else f"{band}·{kind}"
+
+
+def prepare(rows, idx_full, idx_post, cfg):
+    """把报考情况合并到明细行，并生成衍生列；返回匹配命中数"""
+    hit = 0
+    for r in rows:
+        r["开考/面试比例"] = r.get("开考/面试比例") or r.get("竞争度", "")
+        key = (str(r.get("年度")), r.get("渠道", ""), norm_key(r.get("单位")), norm_key(r.get("岗位")))
+        ext = idx_full.get(key)
+        if not ext:
+            cand = idx_post.get(key[:2] + (key[3],))
+            ext = cand[0] if cand and len(cand) == 1 else None
+        r["报考/缴费人数"] = r["报录比"] = r["进面最低分"] = ""
+        r["_hit"] = bool(ext)
+        if ext:
+            hit += 1
+            r["报考/缴费人数"] = "/".join(
+                x for x in (str(ext.get("报考") or "").strip(), str(ext.get("缴费") or "").strip()) if x)
+            r["报录比"] = pay_ratio(ext.get("缴费"), r.get("人数"))
+            r["进面最低分"] = str(ext.get("进面最低分") or "")
+            r["岗位代码"] = str(ext.get("岗位代码") or "")
+        r["待遇档位"] = band_label(r.get("单位", ""), r.get("岗位", ""), cfg)
+    return hit
+
+
+def build_salary_sheet(wb, cfg):
+    """待遇参考口径：档位 × 渠道给区间，并把“这是估算”写在表头第一行"""
+    ws = wb.create_sheet("待遇参考口径")
+    ws["A1"] = f"待遇参考口径（{cfg.get('city', '')}，估算，非官方公布数据）"
+    ws["A1"].font = Font(bold=True, size=13)
+    ws["A2"] = "官方岗位表与公告都不登逐岗位工资；本表按地区档 × 渠道给区间，只用于横向比较。"
+    ws["A2"].font = Font(color="B00020")
+    ws.append([])
+    ws.append(["地区档", "渠道", "月度到手（元）", "年度到手（估算）", "修正项", "说明"])
+    for c in ws[ws.max_row]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = HDR
+    for band, per in (cfg.get("bands") or {}).items():
+        for ch, chn in (("公务员", "省考（含参公）"), ("事业编", "事业单位")):
+            v = per.get(ch) or {}
+            ws.append([band, chn, v.get("月到手", ""), v.get("年到手", ""), "", v.get("note", "")])
+    for name, v in (cfg.get("post_adjust") or {}).items():
+        ws.append([f"（{name}）", "上述两者均可", f"+{v.get('add_month')}", "—", "在左侧区间上叠加",
+                   v.get("note", "")])
+    ws.append([])
+    ws.append(["口径与免责"])
+    ws.cell(row=ws.max_row, column=1).font = Font(bold=True)
+    for line in (cfg.get("disclaimer") or []):
+        ws.append([line])
+    style_table(ws, [16, 18, 18, 18, 18, 70])
+    ws.freeze_panes = "A5"
+    return ws
+
+
 def style_table(ws, widths, freeze="A2"):
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF")
@@ -319,12 +442,24 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--entry-json", default=None)
     ap.add_argument("--person", default="我", help="考生姓名/别名/画像文件路径，写入汇总页并用于命名")
+    ap.add_argument("--extra", nargs="*", default=[],
+                    help="fetch_competition.py 产出的报考情况 JSON（可多个，按年度×渠道自动配对）")
+    ap.add_argument("--salary-ref", default=None, help="待遇参考口径 JSON，默认 references/salary-bands.json")
     a = ap.parse_args()
     _load_entry_json(a.entry_json)
     person_name = resolve_person_name(a.person)
     prof = resolve_person_profile(a.person)
     paths = [p for pat in a.inputs for p in (glob.glob(pat) or [pat])]
     rows = load(paths)
+
+    ref = a.salary_ref or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                       "references", "salary-bands.json")
+    salary_cfg = json.load(open(ref, encoding="utf-8")) if os.path.exists(ref) else {}
+    extras = [p for pat in a.extra for p in (glob.glob(pat) or [pat])]
+    idx_full, idx_post, extra_metas = load_extra(extras)
+    hit = prepare(rows, idx_full, idx_post, salary_cfg) if salary_cfg else 0
+    if extras:
+        print(f"报考数据匹配：{hit}/{len(rows)} 条命中（未命中的行不填人数，不按相似度猜）")
 
     wb = openpyxl.Workbook()
     wb.active.title = "可报岗位"
@@ -355,6 +490,10 @@ def main():
         ws.append([k[0], k[1], m["平台"], m["入口"], m["系统"], m["公告"],
                    m["报名"], m["笔试"], m["备注"]])
     style_table(ws, [8, 10, 26, 50, 40, 50, 34, 34, 46])
+
+    # 待遇参考口径：档位 × 渠道的区间表，配合清单里的「待遇档位」列看
+    if salary_cfg:
+        build_salary_sheet(wb, salary_cfg)
 
     # 跨年对比：按「岗位类型 × 渠道」统计，回答“哪类岗位每年都出”
     build_type_sheet(wb, rows)
@@ -397,7 +536,11 @@ def main():
         + "、".join(prof.get("pending_major_keywords") or ["未配置"])
         + "）只在事业编记待确认，省考按公布的专业目录硬判。",
         "备注：备注列已并入判定，出现驻岛/值班/出差/体能/视力等附加要求的记为待确认并提示。",
-        "竞争度：展示岗位表原有的面试比例/开考比例，用于判断“招几人、进面几人”。",
+        "开考/面试比例：岗位表原文的开考比例与面试比例（如 1:3），只说明“招几人、进面几人”，不是竞争激烈程度。",
+        "报考/缴费人数：该岗位当年实际报考与缴费人数。事业单位取自官方《职位报考情况》最终版；省考官方报名期结束即停更、不留档，取自第三方职位库归档。未命中的行留空，不按相似度猜。",
+        "报录比：缴费人数 ÷ 招考人数（用岗位表当年人数，已含调减公告的修正）。",
+        "进面最低分：该岗位最后一名进面者的笔试总分，仅省考可从职位库归档取到；事业编无逐岗位分数归档。",
+        "待遇档位：只给「地区档·岗位类别」，金额看「待遇参考口径」子表。任何官方数据都不登逐岗位工资，逐岗位填金额就是编。",
         "年度说明：表中的岗位来自实际发布年度的岗位表；下一年度公告通常在 1 月中下旬发布，公告前用本表做岗位类型预测，公告后必须用新表重跑。",
         "待确认项用 ①②③ 编号，逐条电话核实；确认不通过即视为不可报。",
         "覆盖范围：压缩包内全部岗位表都读，按“单位/层级含目标城市”逐行过滤——省考按系统拆表（省直、公安、法院、检察院、监狱戒毒），只按文件名过滤会整表漏掉。",
@@ -426,6 +569,24 @@ def main():
                    m.get("generated_at"), srcs])
     if not metas:
         ws.append(["—", "—", "—", "—", "—", "输入缺少 .meta.json（用 screen_positions.py 生成的会自动带）"])
+
+    # 报考数据来源：人数是可复核的，就必须写清出处、抓取时间与命中率
+    if extras:
+        ws.append([])
+        ws.append(["报考数据来源与命中率"])
+        ws.cell(row=ws.max_row, column=1).font = Font(bold=True)
+        ws.append(["年度", "渠道", "地区", "岗位数", "数据来源", "抓取时间", "命中/应匹配", "来源地址"])
+        for c in ws[ws.max_row]:
+            c.font = Font(bold=True, color="FFFFFF")
+            c.fill = HDR
+        for m in extra_metas:
+            k = (str(m.get("year")), m.get("channel"))
+            total = sum(1 for r in rows if (str(r.get("年度")), r.get("渠道", "")) == k)
+            got = sum(1 for r in rows if (str(r.get("年度")), r.get("渠道", "")) == k and r.get("_hit"))
+            ws.append([k[0], k[1], m.get("region"), m.get("rows"), m.get("source"),
+                       m.get("fetched_at"), f"{got}/{total}", m.get("url")])
+        ws.append(["未命中的行说明：单位名或岗位名在两张表里写法不同（缩写、括号增减）。"
+                   "核对方法：拿「岗位代码」回官方报考表里搜；不要用相似度硬配。"])
 
     for row in ws.iter_rows(min_row=5, max_row=ws.max_row):
         for c in row:
