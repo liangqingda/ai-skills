@@ -193,6 +193,12 @@ def main():
         print(f"{'✅' if ok else '❌'} 话术生成 {items[:12]}｜命中 {kw}")
         bad += 0 if ok else 1
 
+    # 相邻专业类岗（数学类/电子信息类…）必须照原文说类别，不能一律写成“计算机类”
+    q_adj = phone_question("①相邻专业类岗（数学类），需电话确认专业归类")
+    ok = ("数学类" in q_adj) and ("计算机类" not in q_adj)
+    print(f"{'✅' if ok else '❌'} 话术按原文写相邻专业类｜得到 {q_adj[:40]}")
+    bad += 0 if ok else 1
+
     import openpyxl
     wb = openpyxl.Workbook()
     wb.active.title = "可报岗位"

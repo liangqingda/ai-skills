@@ -189,11 +189,15 @@ def phone_question(items: str, intro: str = "") -> str:
     """
     me = intro or "我本科专业与岗位要求不完全一致"
     qs = []
-    m = re.search(r"专业写“([^”]+)”", items)
+    # 专业口径要照这一行的原文说，不能写死“计算机类”：相邻专业类岗可能写的是数学类/电子信息类
+    m = (re.search(r"专业写“([^”]+)”", items)
+         or re.search(r"相邻专业类岗（([^）]+)）", items)
+         or re.search(r"专业写的是“([^”]+)”", items)
+         or re.search(r"([\u4e00-\u9fa5]{2,10}类)岗", items))
     if m:
         qs.append(f"{me}，岗位专业要求是“{m.group(1)}”相关，我的专业能否通过资格初审？")
-    elif re.search(r"计算机类|专业归类", items):
-        qs.append(f"{me}，岗位专业写的是“计算机类”，我的专业能否通过资格初审？")
+    elif re.search(r"专业归类", items):
+        qs.append(f"{me}，岗位专业要求与我的专业归类不一致，我的专业能否通过资格初审？")
     if re.search(r"相关工作经历", items):
         qs.append("岗位要求“2年及以上相关工作经历”，我在企业的工作经历算不算“相关”？")
     if re.search(r"备注", items):
