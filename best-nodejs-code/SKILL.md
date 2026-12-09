@@ -39,6 +39,14 @@ Detailed pattern documentation lives in `references/details.md`. Read that file 
 13. **Implement health checks**: For monitoring
 14. **Use compression**: Reduce response size
 
+## 写接口的同源校验（CSRF 的 Origin 比对）
+
+- 别把协议写死进校验：比 `Origin` 与请求主机的主机名即可。写死 `http:` / `https:` 会让换协议后
+  所有 POST 一律 403，而 GET 全正常，很难归因。
+- 主机名要**同时**从 `headers.host` 与 HTTP/2 的 `:authority` 伪头取——h2 下 `headers.host`
+  是 `undefined`，只读它会让 https 的写接口全灭。
+- 本机服务的白名单应从来源白名单派生，不要只写回环地址，否则经自定义域名转发进来的请求会被判成外部主机。
+
 ## Testing Patterns
 
 See `javascript-testing-patterns` skill for comprehensive testing guidance.

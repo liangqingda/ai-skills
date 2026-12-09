@@ -1,6 +1,6 @@
 ---
 name: best-ui-interactions
-description: Review UI interaction and layout defects that static checks cannot catch — nested click targets, hover hit areas, popover open/close timing, collapse animation, stacking contexts, context provider boundaries, and cross-column table alignment. Use when building or debugging interactive UI in React/CSS. 触发：嵌套点击、hover 命中区、弹层开合、折叠动画、层叠上下文、Provider 边界。
+description: Review UI interaction and layout defects that static checks cannot catch — nested click targets, hover hit areas, popover open/close timing, collapse animation, stacking contexts, context provider boundaries, cross-column table alignment, and style-scope / library-override precedence. Use when building or debugging interactive UI in React/CSS. 触发：嵌套点击、hover 命中区、弹层开合、折叠动画、层叠上下文、Provider 边界、样式选择器失效、组件库覆盖不生效。
 ---
 
 # UI Interactions
@@ -52,6 +52,17 @@ description: Review UI interaction and layout defects that static checks cannot 
   看起来「状态改了但没变化」，先查读取层级，不要先怀疑状态没更新。
 - Provider 包在 `children` 外边；需要读状态的组件由它作为 `children` 挂进去。
 - 验证看真实 DOM 上的目标类名 / 属性是否出现，不只看 typecheck 和 props 传递。
+
+## 样式作用域与覆盖优先级
+
+样式写对了却不生效，先判这三层，别急着加权重或 `!important`：
+
+- **作用域被改写**：CSS Module 会给类名加哈希，写在组件样式里的「组件库 / 布局写在 DOM 上的全局类」
+  规则会静默失效（选择器命中不到）。这类规则只能写进全局样式入口。
+- **内联样式优先**：元素上写死的内联 `cursor` / `color` 等，类选择器压不过，此时 `!important` 是
+  唯一出口，并要在注释里写明原因。
+- **库规则特异性更高**：组件库按自身变量（尺寸、offset）生成规则，特异性高于 `styles` 生成的类，
+  传 `styles` 补偿会被压掉；正解是改结构让位（由外层让出轨道 / 内边距），不是在库值上再加一层。
 
 ## 自检
 
