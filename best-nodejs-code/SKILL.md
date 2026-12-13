@@ -67,8 +67,8 @@ See `javascript-testing-patterns` skill for comprehensive testing guidance.
 
 ### 数据库
 
-- PostgreSQL 统一使用 `study_nodejs` 数据库，以 `DATABASE_URL` 配置连接，不提交真实凭据；不使用旧库或默认 `postgres` 库。
-- 建表、迁移或可能修改数据的验证前，确认 `current_database()` 是 `study_nodejs`；不清空或重建已有数据。
+- PostgreSQL 用项目专用库，库名只从 `DATABASE_URL` 来、不写死在代码里，也不使用默认 `postgres` 库；新项目先 `createdb <项目名>` 再配连接串，不提交真实凭据。
+- 建表、迁移或可能修改数据的验证前，确认 `current_database()` 与 `DATABASE_URL` 指向的是同一个库；不清空或重建已有数据。
 - 默认单元测试使用注入或模拟；真实数据库测试需显式启用并限于该库。
 - 新表小写 `snake_case`：`demo_<模块名>_<表用途>`（如 `demo_transactions_accounts`），模块名取前端 demo 页面目录最后一级转 snake_case，表用途用业务含义、不以编号作固定后缀。
 
