@@ -37,6 +37,17 @@ Reference these guidelines when:
 | 7 | Monitoring & Diagnostics | LOW-MEDIUM | `monitor-` |
 | 8 | Advanced Features | LOW | `advanced-` |
 
+## Scope and Decision Rules
+
+Apply general relational principles first, then PostgreSQL behavior. Apply Supabase-specific guidance only when that platform is in use. Check the deployed PostgreSQL version and driver before recommending version-dependent features. Treat performance examples as hypotheses and validate with representative plans and workloads.
+
+Prioritize these additional references when relevant
+
+- `references/data-sql-safety.md` for SQL construction and credentials
+- `references/lock-transaction-isolation.md` for concurrent writes and retries
+- `references/schema-online-migrations.md` for production DDL and backfills
+- `references/monitor-backup-restore.md` for recovery planning and restore tests
+
 ## How to Use
 
 Read individual rule files for detailed explanations and SQL examples:

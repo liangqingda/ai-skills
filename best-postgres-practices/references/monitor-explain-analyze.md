@@ -35,11 +35,11 @@ select * from orders where customer_id = 123 and status = 'pending';
 Key things to look for:
 
 ```sql
--- Seq Scan on large tables = missing index
+-- Sequential scans can be optimal for low selectivity queries.
 -- Rows Removed by Filter = poor selectivity or missing index
--- Buffers: read >> hit = data not cached, needs more memory
+-- Buffer reads may be served by the OS cache; investigate I/O before changing memory.
 -- Nested Loop with high loops = consider different join strategy
--- Sort Method: external merge = work_mem too low
+-- External merge indicates a disk spill; assess query shape and memory budget.
 ```
 
 Reference: [EXPLAIN](https://supabase.com/docs/guides/database/inspect)

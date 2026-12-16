@@ -7,7 +7,7 @@ tags: indexes, composite-index, multi-column, query-optimization
 
 ## Create Composite Indexes for Multi-Column Queries
 
-When queries filter on multiple columns, a composite index is more efficient than separate single-column indexes.
+A composite index can help recurring multi-column queries. Compare it with existing indexes and bitmap scans using representative plans. Column order depends on predicates and ordering requirements.
 
 **Incorrect (separate indexes require bitmap scan):**
 
@@ -38,7 +38,7 @@ create index idx on orders (status, created_at);
 
 -- Works for: WHERE status = 'pending'
 -- Works for: WHERE status = 'pending' AND created_at > '2024-01-01'
--- Does NOT work for: WHERE created_at > '2024-01-01' (leftmost prefix rule)
+-- May also help created_at-only predicates, depending on cost and PostgreSQL version (including skip scan). (leftmost prefix rule)
 ```
 
 Reference: [Multicolumn Indexes](https://www.postgresql.org/docs/current/indexes-multicolumn.html)

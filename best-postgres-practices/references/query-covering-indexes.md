@@ -7,7 +7,7 @@ tags: indexes, covering-index, include, index-only-scan
 
 ## Use Covering Indexes to Avoid Table Lookups
 
-Covering indexes include all columns needed by a query, enabling index-only scans that skip the table entirely.
+Covering indexes can enable index-only scans when all required values are available in the index. Heap visits may still be needed for MVCC visibility unless the visibility map marks pages all-visible. Check Heap Fetches in EXPLAIN and weigh index size and write overhead.
 
 **Incorrect (index scan + heap fetch):**
 

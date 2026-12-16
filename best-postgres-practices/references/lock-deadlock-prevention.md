@@ -42,7 +42,7 @@ commit;
 Alternative: use a single statement to update atomically:
 
 ```sql
--- Single statement acquires all locks atomically
+-- A single statement is atomic in its effects, but can still deadlock while acquiring row locks.
 begin;
 update accounts
 set balance = balance + case id
@@ -53,7 +53,9 @@ where id in (1, 2);
 commit;
 ```
 
-Detect deadlocks in logs:
+Use consistent lock ordering across all paths. On SQLSTATE 40P01, roll back and retry the entire transaction with bounded backoff. A single UPDATE does not guarantee lock order.
+
+Inspect cumulative deadlock counters:
 
 ```sql
 -- Check for recent deadlocks

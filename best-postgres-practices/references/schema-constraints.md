@@ -42,7 +42,7 @@ do $$
 begin
   if not exists (
     select 1 from pg_constraint
-    where conname = 'check_age_positive'
+    where conname = 'check_age_positive' and conrelid = 'users'::regclass
   ) then
     alter table users add constraint check_age_positive check (age > 0);
   end if;
@@ -53,7 +53,7 @@ do $$
 begin
   if not exists (
     select 1 from pg_constraint
-    where conname = 'profiles_birthchart_id_fkey'
+    where conname = 'profiles_birthchart_id_fkey' and conrelid = 'profiles'::regclass
   ) then
     alter table profiles
     add constraint profiles_birthchart_id_fkey
@@ -78,3 +78,5 @@ where conrelid = 'public.profiles'::regclass;
 ```
 
 Reference: [Constraints](https://www.postgresql.org/docs/current/ddl-constraints.html)
+
+Constraint names are not globally unique. Check the definition and target relation when reconciling migrations. Concurrent migration runners can race between checking and adding; serialize migrations. Consider lock timeouts and staged validation for large tables.

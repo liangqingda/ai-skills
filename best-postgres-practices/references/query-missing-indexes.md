@@ -7,7 +7,7 @@ tags: indexes, performance, sequential-scan, query-optimization
 
 ## Add Indexes on WHERE and JOIN Columns
 
-Queries filtering or joining on unindexed columns cause full table scans, which become exponentially slower as tables grow.
+Unindexed filters and joins may require sequential scans. These can be optimal for small tables or queries returning much of a table. Inspect actual plans and selectivity before adding indexes, accounting for write and storage costs.
 
 **Incorrect (sequential scan on large table):**
 
@@ -29,7 +29,7 @@ select * from orders where customer_id = 123;
 -- EXPLAIN shows: Index Scan using orders_customer_id_idx (cost=0.42..8.44 rows=100 width=85)
 ```
 
-For JOIN columns, always index the foreign key side:
+For frequently queried foreign keys or costly parent deletes, consider an index on the referencing columns:
 
 ```sql
 -- Index the referencing column

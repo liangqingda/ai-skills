@@ -18,7 +18,7 @@ create table users (
   id serial primary key  -- Works, but IDENTITY is recommended
 );
 
--- Random UUIDs (v4) cause index fragmentation
+-- Random UUIDs (v4) can reduce B-tree insertion locality
 create table orders (
   id uuid default gen_random_uuid() primary key  -- UUIDv4 = random = scattered inserts
 );
@@ -35,10 +35,10 @@ create table users (
 -- For distributed systems needing UUIDs, use UUIDv7 (time-ordered)
 -- Requires pg_uuidv7 extension: create extension pg_uuidv7;
 create table orders (
-  id uuid default uuid_generate_v7() primary key  -- Time-ordered, no fragmentation
+  id uuid default uuid_generate_v7() primary key  -- Time-ordered, usually better insertion locality
 );
 
--- Alternative: time-prefixed IDs for sortable, distributed IDs (no extension needed)
+-- Illustrative custom text IDs carry storage and clock trade-offs; prefer standard IDs.
 create table events (
   id text default concat(
     to_char(now() at time zone 'utc', 'YYYYMMDDHH24MISSMS'),

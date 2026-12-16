@@ -48,7 +48,7 @@ drop table events_2023_01;  -- Instant vs DELETE taking hours
 
 When to partition:
 
-- Tables > 100M rows
+- Evaluate when pruning or retention operations justify partition management overhead; row count alone is insufficient
 - Time-series data with date-based queries
 - Need to efficiently drop old data
 

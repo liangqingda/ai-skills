@@ -7,7 +7,7 @@ tags: pagination, cursor, keyset, offset, performance
 
 ## Use Cursor-Based Pagination Instead of OFFSET
 
-OFFSET-based pagination scans all skipped rows, getting slower on deeper pages. Cursor pagination is O(1).
+OFFSET-based pagination scans all skipped rows, getting slower on deeper pages. Keyset pagination can avoid scanning skipped rows when a suitable index supports the filter and ordering. Include a unique tie-breaker and account for nullable sort keys.
 
 **Incorrect (OFFSET pagination):**
 

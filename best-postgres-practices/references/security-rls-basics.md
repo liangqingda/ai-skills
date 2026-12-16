@@ -33,10 +33,15 @@ create policy orders_user_policy on orders
 -- Force RLS even for table owners
 alter table orders force row level security;
 
--- Set user context and query
-set app.current_user_id = '123';
+-- Illustration only: a trusted application must authenticate the user and set context
+-- transaction-locally on the same connection. An untrusted SQL caller can forge this setting.
+begin;
+set local app.current_user_id = '123';
 select * from orders;  -- Only returns orders for user 123
+commit;
 ```
+
+Superusers and BYPASSRLS roles bypass policies even with FORCE RLS. Table owners normally bypass RLS unless forced. Test with the actual application role, including denied writes and pooled connections. Define appropriate USING and WITH CHECK rules for each operation.
 
 Policy for authenticated role:
 
