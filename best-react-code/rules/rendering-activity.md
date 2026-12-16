@@ -1,26 +1,26 @@
 ---
-title: Use Activity Component for Show/Hide
+title: Use Activity for State Preservation When Appropriate
 impact: MEDIUM
-impactDescription: preserves state/DOM
-tags: rendering, activity, visibility, state-preservation
+impactDescription: preserves state and DOM
+tags: rendering, activity, visibility
 ---
 
-## Use Activity Component for Show/Hide
+## Use Activity for State Preservation When Appropriate
 
-Use React's `<Activity>` to preserve state/DOM for expensive components that frequently toggle visibility.
+When supported by the installed React version, consider Activity for UI whose state and DOM should survive hiding. Hidden children have their Effects cleaned up and recreated when shown. Measure resource costs for large retained trees.
 
 **Usage:**
 
 ```tsx
 import { Activity } from 'react'
 
-function Dropdown({ isOpen }: Props) {
+function Panel({ isOpen }: Props) {
   return (
     <Activity mode={isOpen ? 'visible' : 'hidden'}>
-      <ExpensiveMenu />
+      <ExpensivePanel />
     </Activity>
   )
 }
 ```
 
-Avoids expensive re-renders and state loss.
+Reference: [Activity](https://react.dev/reference/react/Activity)
