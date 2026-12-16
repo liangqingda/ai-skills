@@ -1,57 +1,33 @@
 ---
 name: best-nodejs-code
-description: Build production-ready Node.js backend services with Express, implementing middleware patterns, error handling, authentication, database integration, and API design best practices. Use when creating Node.js servers, REST APIs, or microservices architectures.
+description: Use when designing, implementing, or reviewing Node.js backend services, APIs, server modules, database access, security, reliability, and tests.
 ---
 
-# Node.js Backend Patterns
+# Node.js 后端开发实践
 
-Comprehensive guidance for building scalable, maintainable, and production-ready Node.js backend applications with modern frameworks, architectural patterns, and best practices.
+适用于 Node.js 服务端开发和代码审查。先识别运行环境、部署方式、数据边界和项目已有约定，再选择适用实践。
 
-## When to Use This Skill
+## 使用方式
 
-- Building REST APIs
-- Creating microservices with Node.js
-- Implementing authentication and authorization
-- Designing scalable backend architectures
-- Setting up middleware and error handling
-- Integrating databases (SQL and NoSQL)
-- Building real-time applications with WebSockets
-- Implementing background job processing
+- 先阅读项目规则、入口、现有模块和测试，沿用已建立的技术栈。
+- 按变更范围查阅下列参考文件。涉及数据库或安全边界时必须检查对应章节。
+- 从正确性、权限、数据完整性和故障恢复入手，按风险排序处理问题。
+- 小型本地服务优先采用简单的模块与显式依赖组装。按实际需要引入中间件、队列或缓存。
+- 修改行为时同步测试与文档。审查结论说明位置、触发条件、影响和验证方式。
 
-## Detailed patterns and worked examples
+## 参考索引
 
-Detailed pattern documentation lives in `references/details.md`. Read that file when the navigation tier above is insufficient.
+| 场景 | 文件 |
+| --- | --- |
+| 模块边界、依赖方向、服务拆分 | [架构](references/architecture.md) |
+| TypeScript、异步代码、配置与资源生命周期 | [代码质量](references/code-quality.md) |
+| HTTP 契约、认证授权、输入与来源校验 | [API 与安全](references/api-security.md) |
+| 查询、事务、并发、迁移 | [数据库](references/database.md) |
+| 超时、重试、任务、缓存与关闭 | [可靠性](references/reliability.md) |
+| 日志、指标、健康检查 | [可观测性](references/observability.md) |
+| 测试分层与验证 | [测试](references/testing.md) |
 
-## Best Practices
+## 交付检查
 
-1. **Use TypeScript**: Type safety prevents runtime errors
-2. **Implement proper error handling**: Use custom error classes
-3. **Validate input**: Use libraries like Zod or Joi
-4. **Use environment variables**: Never hardcode secrets
-5. **Implement logging**: Use structured logging (Pino, Winston)
-6. **Add rate limiting**: Prevent abuse
-7. **Use HTTPS**: Always in production
-8. **Implement CORS properly**: Don't use `*` in production
-9. **Use dependency injection**: Easier testing and maintenance
-10. **Write tests**: Unit, integration, and E2E tests
-11. **Handle graceful shutdown**: Clean up resources
-12. **Use connection pooling**: For databases
-13. **Implement health checks**: For monitoring
-14. **Use compression**: Reduce response size
-
-## 写接口的来源校验
-
-- 严格同源比较协议、主机与端口。部署在反向代理后时，外部源应来自可信配置或经过验证的代理信息。
-- HTTP/2 的请求主机可能在 `:authority`，HTTP/1.1 通常在 `Host`。校验代理信任边界，拒绝未经验证的转发头。
-- 来源白名单按完整 origin 匹配。主机白名单与来源白名单分别定义，部署时核对实际入口。
-- 浏览器写接口结合认证方式评估 CSRF 防护，并明确缺失或 `null` Origin 的处理策略。
-
-## 危险操作与批量执行
-
-- 对结构化输入按语法层级和实际执行行为校验。关键字出现在字符串、注释或子查询中时，不能据此推断外层操作已受限。无法可靠判定的危险操作应拒绝，或走明确的确认流程。
-- 需要确认时，服务端必须验证非空确认凭据。预览与执行共用校验，覆盖绕过界面直接调用的情况。
-- 批量操作先确定原子性边界。无法共用事务的操作应提前拒绝混批，或明确返回逐项结果与部分成功状态。测试中覆盖中途失败和回滚。
-
-## 测试
-
-覆盖输入校验、权限边界、失败回滚和资源释放。默认测试使用隔离的依赖替身，真实数据库测试显式启用并使用专用库。
+- 检查失败路径、权限边界和资源释放。
+- 执行项目适用的类型检查、静态检查和测试，说明未验证的部分。
