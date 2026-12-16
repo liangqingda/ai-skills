@@ -32,9 +32,9 @@ description: Review UI interaction and layout defects that static checks cannot 
 - 跨列的分组 / 标题行，标题要对齐全行，不是只对齐首列；对齐档位由共享标题组件提供参数，
   不在一处写死。
 
-## 折叠动画按实测高度
+## 折叠动画的高度处理
 
-- flex 列 + grid 壳里，`0fr` 或直接写 `height` 往往收不拢；用 hook 实测 `max-height`，
+- 先验证布局能否用 CSS 网格轨道等方式完成折叠。flex 列与 grid 嵌套导致收不拢时，可用 hook 实测 `max-height`，
   从当前高度过渡到 0，收起态样式表保留 `max-height: 0`，内层加 `overflow: hidden`。
 - 后台隐藏标签页会冻结 CSS 过渡，不要用那里的截图或时序判断动画失效。
 - 收起后若仍露出内容，先查内层是否溢出、再查起始高度是否被压缩器当初始值删掉。
@@ -75,7 +75,7 @@ description: Review UI interaction and layout defects that static checks cannot 
 - 每个 hover：把指针移到内边距、间隙、边界，高亮是否仍然触发？会不会带起同段其它按钮？
 - 每条新增静态背景 / 底色层（固定列、玻璃、选中底）：它命中哪些既有选择器？特异性是否压掉了库的
   `:hover` / `:active` / 选中 / 状态类？这条不起浏览器，比权重即可查。
-- 每个折叠：实测 `max-height` 是否生效？收起后内层是否还溢出？
+- 每个折叠：所选高度方案是否生效？收起后内层是否还溢出？
 - 每个浮层：它处在哪个层叠上下文？是否必须用 Portal？
 - 每个 context：消费组件是不是 Provider 的子级？默认值是不是被当成了真实状态？
 

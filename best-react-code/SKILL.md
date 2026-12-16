@@ -148,7 +148,7 @@ For the complete guide with all rules expanded: `AGENTS.md`
   展示单元 → 一组件一目录 `组件名/index.tsx`；常量 → `constants.ts`。
 - **一个 `index.tsx` 只放一个组件**，不把多个组件堆在一个文件里；拆出的子组件直接放父组件目录
   （`Foo/Bar/index.tsx`），不要写 `Foo/components/Bar/`。
-- 单文件超过 300 行（lint 会报）或出现两套互不相关的状态机时，按本表拆开；「该不该跨页上提」
+- 文件超过项目配置的行数限制或出现两套互不相关的状态机时，按本表拆开；「该不该跨页上提」
   按下一节《公共化边界》判，不在拆分表里重复。
 - 样式跟着组件走：项目若要求 `index.tsx` 与 `index.scss` 成对，就按项目约定执行；没有这条要求时，
   只在组件真要写自己的样式规则时建 `index.scss`，不为「凑成对」建空文件。
