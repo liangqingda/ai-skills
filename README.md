@@ -4,34 +4,28 @@
 
 ## Skills
 
-- `best-docs`
-- `best-markdown-editing`
-- `best-nodejs-code`
-- `best-postgres-practices`
-- `best-react-code`
-- `best-ui-interactions`
-- `find-skills`
-- `frontend-design`
-- `generate-express-service-repo`
-- `generate-zod-schema-repo`
-- `gov-job-screening`
-- `review-note`
-- `take-notes`
+Skill 清单以仓库一级目录中的 `SKILL.md` 为准。
 
-## 安装方式：软链接，不复制
+## 共享软链同步
 
-新建或修改 Skill 后，只在宿主目录建/保留软链接：
+Codex、Claude Code 和豆包共用本仓库的 Skill 源码。各宿主发现目录只保存软链。同步范围为本仓库下含 `SKILL.md` 的一级目录。
 
 ```bash
-# 豆包（Doubao）
-ln -sfn /Users/lqd/projects/ai-skills/<skill-name> \
-  "/Users/lqd/Library/Application Support/Doubao/Default/.doubao/agent_mode/workspace/.user_skills/<skill-name>"
-
-# Codex
-ln -sfn /Users/lqd/projects/ai-skills/<skill-name> /Users/lqd/.codex/skills/<skill-name>
+# 预览变更
+python3 scripts/sync_host_skills.py
+# 同步新增和删除
+python3 scripts/sync_host_skills.py --apply
+# 检查是否一致
+python3 scripts/sync_host_skills.py --check
 ```
 
-不要在宿主目录里放实体副本：副本会和源码分叉，改一份忘一份。
+本机可安装 Git 钩子，使提交、切换分支和合并后自动同步
+
+```bash
+sh scripts/install-skill-sync-hooks.sh
+```
+
+已有同名钩子时安装器会停止，保留原钩子。同步遇到同名实体目录或指向其他来源的软链时会报错并保留原文件。删除仅清理指向本仓库同名目录的软链。其他来源的 Skill 不在同步范围内。
 
 ## 约定
 

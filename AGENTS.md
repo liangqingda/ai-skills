@@ -23,3 +23,7 @@ If a user prompt includes a Markdown link to an installed skill path under
 `/Users/lqd/.codex/skills/<skill-name>/SKILL.md`, treat it as a reference to the
 same skill name and load the repository-local `SKILL.md` above while this
 repository is the current workspace.
+
+## Shared skill links
+
+When adding, renaming or removing a repository skill, run `python3 scripts/sync_host_skills.py --apply` and verify with `--check`. Keep all host links pointed at this repository. Preserve system and project-specific skills. Install the local Git hooks as described in README.md when setting up this checkout.
