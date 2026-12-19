@@ -72,15 +72,13 @@ Create comprehensive, teachable notes for a requested topic or document section.
 
 ## Note Structure
 
-Use this structure unless the user's requested format or the target document clearly suggests another:
+There is no fixed section list. Structure every note by its topic: each section answers one question a reader actually hits on that topic.
 
-1. Topic overview: what it is, why it exists, and when to use it.
-2. Core terms: every important term with explanation and a minimal demo.
-3. Step-by-step mechanics: how the concept works internally or operationally.
-4. Demo and result: realistic example, expected output, and line-by-line or row-by-row explanation.
-5. Common patterns: practical usage patterns and when each applies.
-6. Edge cases: traps, gotchas, limitations, and debugging clues.
-7. Summary: compact takeaways and review checklist.
+- Plan the sections before writing. Build the checklist from the source's own chapter list, the syntax's clauses, and the places things fail; give each real question its own section. Name sections with the topic's own vocabulary (e.g. "Why REPEATABLE READ still allows write skew"), not generic placeholders such as "Core terms" or "Common patterns".
+- Section count has no upper or lower bound: use as many as the topic needs, split or merge freely while drafting. Density comes from every substantive section carrying mechanics plus one demo with an observable result, not from hitting a section count.
+- Load-bearing content must exist somewhere, not necessarily in its own section: explain every new term where it first appears; give each mechanism at least one runnable demo with its result; cover boundaries and traps; end with self-check items or exercises; finish with a `资料链接` / `Sources` section.
+- Keep a generic section only when it genuinely earns its place: an opening scope section and a closing summary are fine; everything between them follows the topic.
+- A linked document follows the numbering and navigation rules in Linked Document Structure; that replaces the fixed outline, not the topic-driven sectioning.
 
 ## Learning-Oriented Requirements
 
@@ -110,7 +108,7 @@ When creating technical study notes, optimize for active learning rather than pa
 ## Term Coverage Rules
 
 - Treat a term as "new" if it appears for the first time in the generated notes and a learner may not already know it.
-- Explain the term near its first meaningful use or in a "Core terms" section.
+- Explain the term near its first meaningful use; when several terms are all used in one section, introduce them together at that section's start instead of opening a separate terms section.
 - Each term explanation should include:
   - Definition: plain-language meaning.
   - Why it matters: what problem it helps solve.
