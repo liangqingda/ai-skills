@@ -80,6 +80,14 @@ There is no fixed section list. Structure every note by its topic: each section 
 - Keep a generic section only when it genuinely earns its place: an opening scope section and a closing summary are fine; everything between them follows the topic.
 - A linked document follows the numbering and navigation rules in Linked Document Structure; that replaces the fixed outline, not the topic-driven sectioning.
 
+## Section Icons
+
+Every main section heading carries one icon, placed after the number and before the title: `# 3. 🔍 When the index is skipped`. Subsections and the H1 or table-of-contents block get no icon.
+
+- Icons follow content: pick an emoji that says what that section is about. Icons may differ between notes and must not repeat within one note.
+- Fixed sections keep fixed icons: overview 🎯, summary 📝, exercises or self-check ✅, and `资料链接` / `Sources` 🔗.
+- The icon is a marker, not a replacement: the heading text stays self-explanatory on its own.
+
 ## Learning-Oriented Requirements
 
 When creating technical study notes, optimize for active learning rather than passive reading.
@@ -133,7 +141,7 @@ When a link is provided:
 When organizing notes into a specified linked document, use a navigable, numbered structure unless the user explicitly asks for a different format.
 
 - Put a content navigation block near the top of the inserted or replaced notes, before the first numbered heading. For Notion pages, prefer the native table of contents block (`<table_of_contents/>`) after any short context note or callout.
-- Number headings and subheadings hierarchically in the visible heading text:
+- Number headings and subheadings hierarchically in the visible heading text, with the section icon between the number and the title (`# 3. 🔍 ...`):
   - Main sections: `# 1. ...`, `# 2. ...`, `# 3. ...`
   - Subsections: `## 1.1 ...`, `## 1.2 ...`, `## 2.1 ...`
   - Deep sections: `### 2.1.1 ...`, `### 2.1.2 ...`
