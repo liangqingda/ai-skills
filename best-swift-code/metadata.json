@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "organization": "lqd",
+  "date": "December 2026",
+  "abstract": "Engineering guide for client-side Swift and SwiftUI apps (iOS 26 / macOS 26, Swift 6 language mode). 33 rules across 8 categories, prioritized from critical (actor isolation and data races) to low (file shape and dependency admission). Each rule states a judgement, an incorrect implementation and a correct one. Cross-project conventions — state ownership, platform layering, swift-format values, dependency admission, verification — live in references/architecture-and-reliability.md. Server-side Swift (Vapor), UIKit-first codebases and Objective-C/C++ interop are out of scope.",
+  "references": [
+    "https://developer.apple.com/documentation/swift/concurrency",
+    "https://developer.apple.com/documentation/swiftui/model-data",
+    "https://developer.apple.com/documentation/swiftui/performance-analysis",
+    "https://developer.apple.com/design/human-interface-guidelines",
+    "https://github.com/swiftlang/swift-format"
+  ]
+}
