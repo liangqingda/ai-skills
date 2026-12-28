@@ -39,4 +39,6 @@ ScrollView {
 
 两者都按需创建行，差别在外壳：`List` 还管回收、行选中、滑动手势和平台样式；`LazyVStack` 只负责排布。别在 `List` 行里塞 `ScrollView`，两层滚动会把惰性布局的假设打掉。
 
+懒容器只管「建多少行」，不管「每行解码多少图」：缩略图按显示尺寸取档、离屏卸图、逐行不加 `.blur` / 滤镜、缓存有上限——这套成本判据（含 Web 侧同一套模型）见 `best-react-code` 的《渲染与内存预算》，本仓数值写在 `docs/self-check.md`。
+
 Reference: [Creating performant scrollable stacks](https://developer.apple.com/documentation/swiftui/creating-performant-scrollable-stacks)
