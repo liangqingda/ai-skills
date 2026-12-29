@@ -1,6 +1,6 @@
 ---
 name: best-ui-interactions
-description: Cross-stack criteria for how a UI behaves — hit areas and click ownership, always-visible action entries and layered action panels, stacking and overlays, presentation containers (hierarchy lives in a stack, documents live in windows), hover/focus feedback, collapse, motion tiering and duration, reduced-motion fallback, and loading / empty states. Use when building or debugging interactions, transitions, show/hide timing, "still loading" or "nothing here" presentation, or where an action or a document should open. Examples are CSS/React; each section ends with SwiftUI / Android mapping. 触发：交互、命中区、层叠、浮层、动作入口、动作面板、菜单当前值、tab、窗口、hover、焦点、折叠、动效、时长、曲线、减少动态、加载态、空态、骨架、遮罩、转圈。
+description: Cross-stack criteria for how a UI behaves — hit areas and click ownership, always-visible action entries and layered action panels, stacking and overlays, presentation containers (hierarchy lives in a stack, documents live in windows), hover/focus feedback, collapse, motion tiering and duration, reduced-motion fallback, and loading / empty states. Use when building or debugging interactions, transitions, show/hide timing, "still loading" or "nothing here" presentation, or where an action or a document should open. Examples are CSS/React; each section ends with SwiftUI / Android mapping. 触发：交互、命中区、层叠、浮层、动作入口、动作面板、菜单当前值、tab、窗口、hover、焦点、折叠、动效、时长、曲线、减少动态、加载态、空态、骨架、遮罩、转圈、转场、缩放。
 ---
 
 # 表现层：交互、呈现容器、动效与加载 / 空态
@@ -104,6 +104,20 @@ Android 用 `ModalBottomSheet` 的 `onDismissRequest` / `sheetState.hide()` 之�
 `AnimatedVisibility` / `animateContentSize`。
 
 ## 五、动效
+
+### 位移给层级，缩放给同一份内容
+
+判据只有一个问题：**这一步有没有改变用户所在的层级？**
+
+- 改变了（进目录、进设置页、回上一层）：用左右位移，新旧两屏同向、同速、同时，不许夹缩放，
+  也不许拿交叉淡入顶替——位移本身就是「退一步会回到哪」的提示。
+- 没改变（把文件、图片、视频、详情放大看、盖上来）：用缩放，从触发处（被点的那一行、那张缩略图）
+  长到全屏，关的时候按原路缩回触发处。不许从屏幕中心凭空放大，也不许给它配一个侧滑。
+- 这两种转场不许串味。一旦进层级也带缩放、或者看内容也从侧边推，动效就不再说明「我在第几层」，
+  用户只能靠标题栏认路。
+
+**其他栈**：SwiftUI 层级用 `NavigationStack` 的默认推入、内容用 `.matchedGeometryEffect` 或
+覆盖式 `fullScreenCover`；Android 层级用 `NavHost` 默认导航动画、内容用 `SharedTransitionLayout`。
 
 ### 曲线只有一套，按语义分五档
 
@@ -244,7 +258,7 @@ Android 用 `MotionScheme` / 自定义 `Easing`，不散写 `tween(300)`。
 4. 曲线与时长从项目令牌取，没有裸写的曲线与秒数，时长落在对应面积档；
 5. 只动合成 / 绘制属性，逐条渲染的元素没有常驻滤镜；
 6. 读了系统「减少动态」并短路给终态；
-7. 退场时长不超过进场，同一时刻只有一个大位移；
+7. 退场时长不超过进场，同一时刻只有一个大位移；位移只给层级、缩放只给同一份内容进出，两者没混用；
 8. 加载态按两问判过，没有加载中空态、文字占位、空表头，也没有与滑动抢拍；
 9. 动作入口常驻可见，动作面板分了层、危险动作红了也确认了，且没有两层 modal 叠着弹；
 10. 层级进栈、文档进窗，窗口去重、关窗落到邻居，窗口状态只有一处；
