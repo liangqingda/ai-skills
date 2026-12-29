@@ -1,9 +1,9 @@
 ---
 name: best-ui-interactions
-description: Cross-stack criteria for how a UI behaves — hit areas and click ownership, stacking and overlays, hover/focus feedback, collapse, motion tiering and duration, reduced-motion fallback, and loading states (skeleton / mask / spinner). Use when building or debugging interactions, transitions, show/hide timing, or "still loading" presentation. Examples are CSS/React; each section ends with SwiftUI / Android mapping. 触发：交互、命中区、层叠、浮层、hover、焦点、折叠、动效、时长、曲线、减少动态、加载态、骨架、遮罩、转圈。
+description: Cross-stack criteria for how a UI behaves — hit areas and click ownership, always-visible action entries and layered action panels, stacking and overlays, presentation containers (hierarchy lives in a stack, documents live in windows), hover/focus feedback, collapse, motion tiering and duration, reduced-motion fallback, and loading / empty states. Use when building or debugging interactions, transitions, show/hide timing, "still loading" or "nothing here" presentation, or where an action or a document should open. Examples are CSS/React; each section ends with SwiftUI / Android mapping. 触发：交互、命中区、层叠、浮层、动作入口、动作面板、菜单当前值、tab、窗口、hover、焦点、折叠、动效、时长、曲线、减少动态、加载态、空态、骨架、遮罩、转圈。
 ---
 
-# 表现层：交互、动效与加载态
+# 表现层：交互、呈现容器、动效与加载 / 空态
 
 判据跨栈成立：Web（React/CSS）、SwiftUI/UIKit、Android Compose 是同一套问题，只是 API 不同。
 正文以 CSS / TSX 举例，每节末尾给其他栈的映射；**具体数值、令牌名与落点目录写在各项目 `docs/`**。
@@ -17,6 +17,8 @@ description: Cross-stack criteria for how a UI behaves — hit areas and click o
   必须阻断冒泡。
 - hover 与点击区跟视觉单元一致，包含 padding；选择器限定到目标子元素，避免兄弟控件继承无关状态。
 - 命中区可以大于视觉块，别反过来（视觉很大、只有图标能点）。
+- **动作入口要看得见，别只靠长按 / 右键**：每个条目的动作口放一个常驻控件（行尾、瓦片下方、卡片角标），
+  长按与右键只当加速通道。只有长按能开菜单的地方，第一次用的人基本找不到。
 
 ```tsx
 // 内层动作先停冒泡，再执行自己的事
@@ -44,6 +46,35 @@ description: Cross-stack criteria for how a UI behaves — hit areas and click o
 **其他栈**：SwiftUI 用 `.sheet` / `.popover` / `.overlay` 的层级语义，不手写绝对定位叠窗；macOS 多窗口
 按窗口层级而不是视图序。Android 用 `Dialog` / `Popup`，不靠 `elevation` 抢层级。
 
+### 动作面板：分层，且一次只开一层
+
+- 一个条目点开的是**面板**（底部卡片、抽屉、popover），不是一整排同级菜单项。三层结构：
+  身份头（这是什么、多大、什么时候改的）→ 最常点的快动作（不超过 3 个）→ 其余动作。
+- 危险动作（删除类）单独置底、用危险色，并且**二次确认**；不与其他动作同权重排在一起。
+- **面板先收，再弹确认**：一层 modal 没关就从里面再开 alert / 二次确认，常被顶掉或不出现。
+  动作放在面板的关闭回调之后执行，不靠「反正它会自己消失」。
+- 只列真有的动作。能力还没落地的入口（占位按钮、灰条）比少给一项更糟：用户会一直去点它。
+
+```tsx
+// 先落关闭，再开确认：两层 modal 同时上会互相顶掉
+<button onClick={async () => { await close(); confirmDelete(); }}>删除</button>
+```
+
+**其他栈**：SwiftUI 用 `.sheet` + `onDismiss` 承接下一步，动作在 `dismiss()` 之后调；
+Android 用 `ModalBottomSheet` 的 `onDismissRequest` / `sheetState.hide()` 之后再走确认。
+
+### 呈现容器：层级进栈，文档进窗
+
+- **层级（目录、页面、设置）进栈**：一层推一层，返回就是回上一层，栈里只放层级。
+- **文档（文件、图片、视频、详情）进窗口或独立面**：点开不占栈位，否则「返回」会变成两种意思。
+- 一个实体一个窗口：同一份内容不叠第二个，再点一次只切回它已经开着的那个。
+- 关窗要**落到邻居**（原位置的相邻那个），不是全部关掉让人重找；空态说明「这里会出现什么」。
+- 容器要有窗口意识：当前是哪一个、一共几个、怎么切（前一个 / 列表 / 新建 / 关当前），
+  这些写在同一处状态里，视图只读不自己算。
+
+**其他栈**：Web 用 tab / pane + 单一路由栈，文档放进 tab 而不 push；SwiftUI 用 `NavigationStack`
+只管层级、`TabView` / 自管窗口集合放文档；Android 用 `NavHost` 管层级、`Pager` / 多窗放文档。
+
 ## 三、状态与交互反馈
 
 - hover / 按下 / 选中 / 禁用四种状态各自可辨，且加静态底、边框、文字色时不要盖掉它们；被盖掉要先
@@ -51,6 +82,8 @@ description: Cross-stack criteria for how a UI behaves — hit areas and click o
 - 指针进入的延迟只挂在「进」的那一态；指针离开立刻按基础态收回。
 - 可点击整块要有指针与反馈（光标、hover 底、按下态），不能只有文字像链接。
 - 焦点环不许用 `outline: none` 单独消掉；只换实现，不取消可见焦点。
+- **选项类菜单要写出当前值**：视图档、排序、筛选这类「选一个」的入口，菜单行尾标当前值
+  （「视图 · 网格」），子菜单只展开一层。不点进去就知道现在是什么档，少一次点按确认。
 
 **其他栈**：SwiftUI 用 `.buttonStyle` 统一按下与 hover（macOS `onHover`）；Android 用 `indication` +
 `interactionSource`，别每处自己写 `Modifier.pointerInput`。
@@ -154,7 +187,7 @@ Android 用 `MotionScheme` / 自定义 `Easing`，不散写 `tween(300)`。
 换条 / 换页若播滑动，新内容的转圈不许跟着滑入的画面闪一下，也不许「滑完空一拍」——画面就绪即落地，
 不等动画收场才放开。加载态形态见下一节。
 
-## 六、加载态
+## 六、加载态与空态
 
 ### 两问判据
 
@@ -177,6 +210,8 @@ Android 用 `MotionScheme` / 自定义 `Easing`，不散写 `tween(300)`。
 - **文字占位**：「正在读取…」既不是骨架也不是空态，读起来像失败提示，尺寸还随文案变。
 - **首屏空白**：没有骨架可选时至少给居中转圈。
 - **加载时给刷新按钮转圈**：按钮像消失；刷新反馈由内容区的骨架 / 遮罩承担。
+- **空态铺引导按钮**：空就是空，给一句解释就够；「去别处看看」「立即创建」这类 CTA 只在确实是
+  下一步动作时出现，否则读起来像报错后的推销。
 - **骨架铺满屏**：条数给形状不给满屏，也不给筛选栏、分页这类「还没到的结构」铺骨架。
 - **表头空掉**：表格骨架行放表体位置，表头照常显示，读到内容整块替换。
 - **整块还没挂载时先出空态**：给同高的块骨架。
@@ -190,6 +225,17 @@ Android 用 `MotionScheme` / 自定义 `Easing`，不散写 `tween(300)`。
 **其他栈**：SwiftUI 用 `.redacted(reason: .placeholder)` 做同构骨架、`ProgressView()` 居中、`.overlay`
 压遮罩；Android 用 `Shimmer` / 占位盒 + `CircularProgressIndicator`，遮罩盖内容区而不是整页。
 
+### 空态：说清「这里会出现什么」
+
+- 空态只表示**拿到结果、确实为空**（或「还没开始过」），与加载态、失败态三选一，不混着写。
+- 形态固定：弱化的大图标 + 一句话；句子说「这里会出现什么」，不是「你该干什么」。
+  不铺按钮、不铺说明列表、不做成教程页——需要引导时由页面自己的主动作承担。
+- 三种空要分开措辞：真的没有（这层还没有文件）、筛掉了（没有匹配的项）、还没开始过
+  （打开过的会排在这里）。图标跟着换，别三处都用同一个。
+
+**其他栈**：SwiftUI 用同一个空态视图收三种文案 + 图标参数（`EmptyState(message:systemImage:)`），
+不各写一份 `VStack`；Android 用 `EmptyContent` + `icon` / `text` 两个槽位。
+
 ## 七、自查
 
 1. 命中区与视觉块一致，内层动作停了冒泡，键盘路径与 Esc 都走通；
@@ -199,7 +245,10 @@ Android 用 `MotionScheme` / 自定义 `Easing`，不散写 `tween(300)`。
 5. 只动合成 / 绘制属性，逐条渲染的元素没有常驻滤镜；
 6. 读了系统「减少动态」并短路给终态；
 7. 退场时长不超过进场，同一时刻只有一个大位移；
-8. 加载态按两问判过，没有加载中空态、文字占位、空表头，也没有与滑动抢拍。
+8. 加载态按两问判过，没有加载中空态、文字占位、空表头，也没有与滑动抢拍；
+9. 动作入口常驻可见，动作面板分了层、危险动作红了也确认了，且没有两层 modal 叠着弹；
+10. 层级进栈、文档进窗，窗口去重、关窗落到邻居，窗口状态只有一处；
+11. 选项菜单标了当前值；空态只说「这里会出现什么」，没有塞按钮。
 
 ## 八、各栈落点（只换这一层）
 
@@ -210,6 +259,8 @@ Android 用 `MotionScheme` / 自定义 `Easing`，不散写 `tween(300)`。
 | 减少动态 | `prefers-reduced-motion` | `@Environment(\.accessibilityReduceMotion)` | `LocalMotionDurationScale` |
 | 骨架 | `Skeleton` 系组件 | `.redacted(.placeholder)` | `Shimmer` / 占位盒 |
 | 遮罩 | 浮层 + 居中 `Loader` | `.overlay` + `ProgressView` | `Box` + `CircularProgressIndicator` |
+| 动作面板 | popover / sheet + 关闭回调 | `.sheet` + `onDismiss` | `ModalBottomSheet` + `onDismissRequest` |
+| 空态 | 统一的 `EmptyState`（icon + text） | 同一空态视图收参数 | `EmptyContent` |
 
-落点目录、令牌命名与具体数值写在各项目 `docs/`；本技能只判「怎么算同一套、动什么、进退怎么取、
-谁来兜底、加载态选哪种」。
+落点目录、令牌命名与具体数值写在各项目 `docs/`；本技能只判「入口怎么算看得见、面板怎么分层、
+容器放什么、动什么、进退怎么取、谁来兜底、加载与空态选哪种」。
