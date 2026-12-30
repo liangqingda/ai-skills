@@ -1,6 +1,6 @@
 ---
 name: best-ui-interactions
-description: Cross-stack criteria for how a UI behaves — hit areas and click ownership, always-visible action entries and layered action panels, stacking and overlays, presentation containers (hierarchy lives in a stack, documents live in windows), hover/focus feedback, collapse, motion tiering and duration, reduced-motion fallback, and loading / empty states. Use when building or debugging interactions, transitions, show/hide timing, "still loading" or "nothing here" presentation, or where an action or a document should open. Examples are CSS/React; each section ends with SwiftUI / Android mapping. 触发：交互、命中区、层叠、浮层、动作入口、动作面板、菜单当前值、tab、窗口、hover、焦点、折叠、动效、时长、曲线、减少动态、加载态、空态、骨架、遮罩、转圈、转场、缩放。
+description: Cross-stack criteria for how a UI behaves — hit areas and click ownership, always-visible action entries and layered action panels, menu container selection (anchored menu vs context menu vs action sheet), stacking and overlays, presentation containers (hierarchy lives in a stack, documents live in windows), hover/focus feedback, collapse, motion tiering and duration, reduced-motion fallback, and loading / empty states. Use when building or debugging interactions, transitions, show/hide timing, "still loading" or "nothing here" presentation, or where an action or a document should open. Examples are CSS/React; each section ends with SwiftUI / Android mapping. 触发：交互、命中区、层叠、浮层、动作入口、动作面板、菜单、菜单容器、popover、sheet、tab、窗口、hover、焦点、折叠、动效、时长、曲线、减少动态、加载态、空态、骨架、遮罩、转圈、转场、缩放。
 ---
 
 # 表现层：交互、呈现容器、动效与加载 / 空态
@@ -43,8 +43,9 @@ description: Cross-stack criteria for how a UI behaves — hit areas and click o
 .modal-host { transform: translateZ(0); }
 ```
 
-**其他栈**：SwiftUI 用 `.sheet` / `.popover` / `.overlay` 的层级语义，不手写绝对定位叠窗；macOS 多窗口
-按窗口层级而不是视图序。Android 用 `Dialog` / `Popup`，不靠 `elevation` 抢层级。
+**其他栈**：SwiftUI 用 `.sheet` / `.popover` / `.overlay` 的层级语义，不手写绝对定位叠窗；
+**这三个是层级容器，不是菜单容器**——菜单与动作表各有专门控件，见下一节「动作面板」。
+macOS 多窗口按窗口层级而不是视图序。Android 用 `Dialog` / `Popup`，不靠 `elevation` 抢层级。
 
 ### 动作面板：分层，且一次只开一层
 
@@ -54,14 +55,25 @@ description: Cross-stack criteria for how a UI behaves — hit areas and click o
 - **面板先收，再弹确认**：一层 modal 没关就从里面再开 alert / 二次确认，常被顶掉或不出现。
   动作放在面板的关闭回调之后执行，不靠「反正它会自己消失」。
 - 只列真有的动作。能力还没落地的入口（占位按钮、灰条）比少给一项更糟：用户会一直去点它。
+- **容器按触发方式选，不按「离触发器多近」选**。同一批动作，点按钮开的是**贴着按钮的菜单**
+  （`Menu` / `PopupMenu`）、长按或右键开的是**上下文菜单**（`contextMenu`）、从底部上来的是
+  **动作表**（`confirmationDialog` / `ModalBottomSheet`）。三者的外观、圆角、进出场、勾位全由
+  平台给，仿哪一个都不该自绘容器；最常错的是拿 popover / sheet 装「点按钮开菜单」——
+  在手机上它会变成从下方上来的大面板。
+- **一组单选（视图档、排序、筛选）在菜单里就是一段选项，行尾标当前值**，不另开一层子菜单，
+  也不自己画 ✓：`Menu` 里放 `Picker` 就有系统勾位。
 
 ```tsx
 // 先落关闭，再开确认：两层 modal 同时上会互相顶掉
 <button onClick={async () => { await close(); confirmDelete(); }}>删除</button>
 ```
 
-**其他栈**：SwiftUI 用 `.sheet` + `onDismiss` 承接下一步，动作在 `dismiss()` 之后调；
-Android 用 `ModalBottomSheet` 的 `onDismissRequest` / `sheetState.hide()` 之后再走确认。
+**其他栈**：SwiftUI 点按钮开菜单用 `Menu`（UIKit 是 `UIButton.menu` +
+`showsMenuAsPrimaryAction = true`），长按用 `.contextMenu`，选项表用 `.confirmationDialog`，
+确认用 `.alert`；**`.popover` 在 iPhone compact 下会被适配成 sheet**，要真按浮层走才加
+`.presentationCompactAdaptation(.popover)`，菜单不要用它。面板走 `.sheet` + `onDismiss`
+承接下一步，动作在 `dismiss()` 之后调。Android 菜单用 `PopupMenu` / `DropdownMenu`，
+动作表用 `ModalBottomSheet` 的 `onDismissRequest` / `sheetState.hide()` 之后再走确认。
 
 ### 呈现容器：层级进栈，文档进窗
 

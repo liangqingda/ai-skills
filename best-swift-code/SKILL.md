@@ -69,6 +69,7 @@ metadata:
 - `api-onchange-two-params` — `onChange` 用两参新签名
 - `api-task-modifier` — `.task` 替 `onAppear` 里起 `Task`
 - `api-avoid-uikit-detour` — 能纯 SwiftUI 就不套 `UIViewRepresentable`
+- `api-system-control-first` — 系统有现成控件就用，不自己拼容器仿外观（菜单用 `Menu`）
 
 ### 5. 无障碍与平台规范（MEDIUM）
 
