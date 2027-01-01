@@ -14,7 +14,7 @@ metadata:
 
 - 先读项目自己的 `AGENTS.md`、`docs/`、`.swift-format`；项目约定与本文件冲突时**以项目为准**，本文件是缺省判据。
 - 一次改动先确认三件事：状态归谁、哪条 actor 边界、这行代码跑在哪个线程。其余规则按改动范围按需读 `rules/`。
-- 工程层约定（状态所有权、并发边界、平台分层、文件与排版、依赖准入、验证）读 [`references/architecture-and-reliability.md`](references/architecture-and-reliability.md)，规则文件不复述。
+- 工程层约定（状态所有权、并发边界、分层与边界、文件与排版、依赖准入、验证）读 [`references/architecture-and-reliability.md`](references/architecture-and-reliability.md)，规则文件不复述。
 - 每个规则文件是「判据 + 错误写法 + 正确写法」，只读命中的那几条，不要整目录通读。
 
 ## 一条贯穿的判断
@@ -87,7 +87,7 @@ metadata:
 ### 7. 文件与代码形态（LOW）
 
 - `code-one-type-per-file` — 一个文件一个类型，文件名 = 类型名
-- `code-purpose-directories` — 目录按职责命名，不建 `Views` / `Utils`
+- `code-purpose-directories` — 目录按职责命名，不建 `Views` / `Utils`；约 20 个文件或 1200 行按概念分家
 - `code-no-force-unwrap` — 禁 `!`、`try!`、`as!`
 - `code-guard-early-return` — `guard` 先行，嵌套不超过两层
 - `code-comments-why` — 注释写「为什么」，不写「做了什么」

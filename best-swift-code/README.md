@@ -8,7 +8,7 @@
 - `rules/` — 一条规则一个文件，前缀即分类。
   - `_sections.md` — 分类元数据（标题、优先级、影响、描述），规则文件名的前缀由此定义。
   - `_template.md` — 新增规则时复制它。
-- `references/architecture-and-reliability.md` — 工程约定层：状态所有权、并发边界、平台分层、文件与排版、依赖准入、验证与自检。
+- `references/architecture-and-reliability.md` — 工程约定层：状态所有权、并发边界、分层与边界（平台分层 / 目录引用方向 / 本地 SPM 包）、文件与排版、依赖准入、验证与自检。
 - `scripts/check_rules.py` — 机械校验：规则文件名前缀、frontmatter 字段、`SKILL.md` 索引与 `rules/` 是否一一对应。
 
 ## 新增一条规则

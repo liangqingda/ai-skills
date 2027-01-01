@@ -35,4 +35,6 @@ Sources/
 
 判断标准：新增一个功能，改动能不能落在 1–2 个目录里？要跨五个 `Views/` 之外的目录才算说明分层错了。
 
+**多大该分家：** 一个目录到约 20 个文件或 1200 行，就不再是「一个职责」，按概念拆子目录（`Browse/Entry`、`Browse/Preview`）。反过来，为了整齐把一个概念拆进两个目录也算违规。阈值只在一处定义（校验脚本），文档登记同一个数。
+
 Reference: [API design guidelines](https://www.swift.org/documentation/api-design-guidelines/)
